@@ -6,6 +6,8 @@ An automated container-terminal prototype for Unreal Engine 5.8. Watch three tru
 
 Install Unreal Engine 5.8 and the Visual Studio C++ game development workload with a Windows SDK. Open `ContainerJugglers.uproject`, build the project modules when prompted, and press **Play**. The project opens on Unreal's empty Entry map; the game builds the terminal when play starts. No content import is required.
 
+Standalone Game and packaged builds use V-Sync to cap FPS at the active display's refresh rate. Play in Editor keeps the editor's existing behavior.
+
 | Input | Action |
 | --- | --- |
 | W / A / S / D | Pan relative to the view |
@@ -27,6 +29,6 @@ $Archive = Join-Path (Get-Location).Path 'Saved\Package'
 & "$UE\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$Project" -noP4 -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive "-archivedirectory=$Archive" -unattended
 ```
 
-Run `Saved\Package\Windows\ContainerJugglers.exe`. The same Win64 build is intended for Proton; the Steam Deck target is 30 FPS at 1280×800. The demo plays automatically; to use the camera or playback controls on Deck, map the keyboard and mouse controls through Steam Input or connect peripherals.
+Run `Saved\Package\Windows\ContainerJugglers.exe`. The same Win64 build is intended for Proton; on Steam Deck, 30 FPS at 1280×800 is a performance target, not a fixed frame-rate cap. The demo plays automatically; to use the camera or playback controls on Deck, map the keyboard and mouse controls through Steam Input or connect peripherals.
 
 `ContainerJugglersSim` owns the authoritative jobs, yard, and vehicle state. The `ContainerJugglers` frontend presents read-only snapshots and owns the camera, controls, and HUD. Both modules run in the same process, with no network service.
