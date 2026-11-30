@@ -1,6 +1,6 @@
 # Container Jugglers
 
-An automated container-terminal prototype for Unreal Engine 5.8. Two disconnected districts run independently on the same map. In the straddle-carrier yard, three trucks queue for a delivery, a buried pickup, and a pickup of the first delivery. At the quay, a docked ship unloads four containers and takes on three preloaded exports. One truck circulates on a one-way loop, and a reach stacker serves both faces of the packed, three-high yard. After the ship departs, the final inventories remain visible until restarted.
+An automated container-terminal prototype for Unreal Engine 5.8. Two disconnected districts run independently on the same map. In the straddle-carrier yard, three trucks queue for a delivery, a buried pickup, and a pickup of the first delivery. At the quay, a docked ship unloads four containers and takes on three preloaded exports. Three trucks circulate on a one-way loop with rounded turns and queue at the crane and yard handoffs. A reach stacker serves both faces of the packed, three-high yard. After the ship departs, the final inventories remain visible until restarted.
 
 ## Run on Windows
 

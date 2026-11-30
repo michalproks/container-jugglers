@@ -15,7 +15,8 @@ namespace ContainerJugglers
 
 		enum class ECommand : uint8
 		{
-			Ship, Truck, Stacker, Crane, StackerSpreader, Transfer, Docked, ImportDone, ExportDone, Depart, Finish
+			Ship, Stacker, Crane, StackerSpreader, Transfer, Docked, ImportDone, ExportDone, Depart, Finish,
+			WaitQuayImport, WaitYardImport, WaitYardExport, WaitQuayExport, WaitLoading, WaitExports, Release
 		};
 
 		struct FCommand
@@ -56,12 +57,30 @@ namespace ContainerJugglers
 
 	struct FQuaySimulation::FState
 	{
-		TArray<FCommand> Commands;
-		int32 CommandIndex = 0;
-		float Elapsed = 0.f;
-		float Duration = 0.f;
-		FPose Start;
-		bool bStarted = false;
+		struct FWorker
+		{
+			TArray<FCommand> Commands;
+			int32 Index = 0;
+			float Elapsed = 0.f;
+			float Duration = 0.f;
+			FPose Start;
+			bool bStarted = false;
+			int32 Truck = INDEX_NONE;
+		};
+		FWorker ShipWorker, CraneWorker, StackerWorker;
+		FWorker* Building = nullptr;
+		struct FTruck
+		{
+			double Distance = 0.0;
+			bool bStopped = false;
+			bool bServiced = false;
+			bool bHeld = false;
+			bool bQuay = false;
+		};
+		FTruck Fleet[QuayLayout::TruckCount];
+		int32 ImportsLoaded = 0;
+		int32 ExportsAssigned = 0;
+		bool bParking = false;
 		double Remainder = 0.0;
 		int32 Stacks[QuayLayout::SlotCount][QuayLayout::StackLimit];
 		int32 Sizes[QuayLayout::SlotCount];
@@ -73,14 +92,14 @@ namespace ContainerJugglers
 			FCommand Command;
 			Command.Kind = Kind;
 			Command.Target = Pose;
-			Commands.Add(Command);
+			Building->Commands.Add(Command);
 		}
 
 		void Event(ECommand Kind)
 		{
 			FCommand Command;
 			Command.Kind = Kind;
-			Commands.Add(Command);
+			Building->Commands.Add(Command);
 		}
 
 		void Transfer(int32 Cargo, EQuayCargoLocation From, EQuayCargoLocation To, int32 Slot = INDEX_NONE)
@@ -91,7 +110,7 @@ namespace ContainerJugglers
 			Command.From = From;
 			Command.To = To;
 			Command.Slot = Slot;
-			Commands.Add(Command);
+			Building->Commands.Add(Command);
 		}
 
 		void CraneTo(const FVector& Position, float Yaw = 0.f)
@@ -164,29 +183,23 @@ namespace ContainerJugglers
 			StackerTo(QuayLayout::StackerLanePosition(Row, Service.Position.X), Service.Yaw);
 		}
 
-		void TruckLeg(int32 First, int32 Last)
-		{
-			for (int32 Index = First; Index <= Last; ++Index)
-			{
-				const FPose Target = QuayLayout::TruckWaypoint(Index % QuayLayout::TruckWaypointCount);
-				// Turn to the outgoing heading before traversing the next edge.
-				const FPose Previous = QuayLayout::TruckWaypoint((Index - 1) % QuayLayout::TruckWaypointCount);
-				Move(ECommand::Truck, { Previous.Position, Target.Yaw });
-				Move(ECommand::Truck, Target);
-			}
-		}
-
 		void Build()
 		{
 			using namespace QuayLayout;
 			PlannedStacker = StackerInitialPose();
+			Building = &ShipWorker;
 			Move(ECommand::Ship, { ShipPosition(ShipBerthX), 0.f });
 			Event(ECommand::Docked);
+			Event(ECommand::WaitExports);
+			Event(ECommand::Depart);
+			Move(ECommand::Ship, { ShipPosition(ShipDepartureX), 0.f });
+			Event(ECommand::Finish);
+			Building = &CraneWorker;
 			for (int32 I = 0; I < ImportCount; ++I)
 			{
 				const FVector ShipBox = ShipSlotPosition(I, ShipBerthX);
 				const FVector TruckBox = TruckCargoPosition(TruckQuayPose());
-				const int32 Slot = ImportDestinationSlot(I);
+				Event(ECommand::WaitQuayImport);
 				CraneTo(FVector(ShipBox.X, ShipBox.Y, CraneClearHeight));
 				CraneTo(ShipBox);
 				Transfer(I, EQuayCargoLocation::Ship, EQuayCargoLocation::Crane);
@@ -195,12 +208,38 @@ namespace ContainerJugglers
 				CraneTo(TruckBox);
 				Transfer(I, EQuayCargoLocation::Crane, EQuayCargoLocation::Truck);
 				CraneTo(FVector(TruckBox.X, TruckBox.Y, CraneClearHeight));
-				TruckLeg(1, 3);
+				Event(ECommand::Release);
+			}
+			Event(ECommand::WaitLoading);
+			for (int32 I = 0; I < ExportCount; ++I)
+			{
+				const int32 Cargo = ExportCargoId(I);
+				const FVector TruckBox = TruckCargoPosition(TruckQuayPose());
+				const int32 ShipSlot = ExportShipSlot(I);
+				const FVector ShipBox = ShipSlotPosition(ShipSlot, ShipBerthX);
+				Event(ECommand::WaitQuayExport);
+				CraneTo(FVector(TruckBox.X, TruckBox.Y, CraneClearHeight));
+				CraneTo(TruckBox);
+				Transfer(Cargo, EQuayCargoLocation::Truck, EQuayCargoLocation::Crane);
+				CraneTo(FVector(TruckBox.X, TruckBox.Y, CraneClearHeight));
+				Event(ECommand::Release);
+				CraneTo(FVector(ShipBox.X, ShipBox.Y, CraneClearHeight));
+				CraneTo(ShipBox);
+				Transfer(Cargo, EQuayCargoLocation::Crane, EQuayCargoLocation::Ship, ShipSlot);
+				CraneTo(FVector(ShipBox.X, ShipBox.Y, CraneClearHeight));
+				Event(ECommand::ExportDone);
+			}
+			Building = &StackerWorker;
+			for (int32 I = 0; I < ImportCount; ++I)
+			{
+				const int32 Slot = ImportDestinationSlot(I);
+				Event(ECommand::WaitYardImport);
 				ToHandoff();
 				const FVector Handoff = TruckCargoPosition(TruckHandoffPose());
 				StackerSpreaderTo(Handoff, 180.f);
 				Transfer(I, EQuayCargoLocation::Truck, EQuayCargoLocation::Stacker);
 				StackerSpreaderTo(FVector(Handoff.X, Handoff.Y, TravelHeight), 0.f);
+				Event(ECommand::Release);
 				FromHandoff();
 				ToSlot(Slot);
 				const FVector Yard = QuayLayout::SlotPosition(Slot);
@@ -209,14 +248,13 @@ namespace ContainerJugglers
 				StackerSpreaderTo(FVector(Yard.X, Yard.Y, TravelHeight), 0.f);
 				FromSlot(Slot);
 				Event(ECommand::ImportDone);
-				TruckLeg(4, 6);
 			}
+			Event(ECommand::WaitLoading);
 			for (int32 I = 0; I < ExportCount; ++I)
 			{
 				const int32 Cargo = ExportCargoId(I);
 				const FInitialCargo Initial = InitialYardCargo(Cargo);
 				const FVector Yard = SlotPosition(Initial.Slot, Initial.Level);
-				TruckLeg(1, 3);
 				ToSlot(Initial.Slot);
 				StackerSpreaderTo(Yard, 0.f);
 				Transfer(Cargo, EQuayCargoLocation::Yard, EQuayCargoLocation::Stacker);
@@ -226,26 +264,12 @@ namespace ContainerJugglers
 				const FVector Handoff = TruckCargoPosition(TruckHandoffPose());
 				StackerSpreaderTo(FVector(Handoff.X, Handoff.Y, TravelHeight), 180.f);
 				StackerSpreaderTo(Handoff, 180.f);
+				Event(ECommand::WaitYardExport);
 				Transfer(Cargo, EQuayCargoLocation::Stacker, EQuayCargoLocation::Truck);
 				StackerSpreaderTo(FVector(Handoff.X, Handoff.Y, TravelHeight), 0.f);
+				Event(ECommand::Release);
 				FromHandoff();
-				TruckLeg(4, 6);
-				const FVector TruckBox = TruckCargoPosition(TruckQuayPose());
-				const int32 ShipSlot = ExportShipSlot(I);
-				const FVector ShipBox = ShipSlotPosition(ShipSlot, ShipBerthX);
-				CraneTo(FVector(TruckBox.X, TruckBox.Y, CraneClearHeight));
-				CraneTo(TruckBox);
-				Transfer(Cargo, EQuayCargoLocation::Truck, EQuayCargoLocation::Crane);
-				CraneTo(FVector(TruckBox.X, TruckBox.Y, CraneClearHeight));
-				CraneTo(FVector(ShipBox.X, ShipBox.Y, CraneClearHeight));
-				CraneTo(ShipBox);
-				Transfer(Cargo, EQuayCargoLocation::Crane, EQuayCargoLocation::Ship, ShipSlot);
-				CraneTo(FVector(ShipBox.X, ShipBox.Y, CraneClearHeight));
-				Event(ECommand::ExportDone);
 			}
-			Event(ECommand::Depart);
-			Move(ECommand::Ship, { ShipPosition(ShipDepartureX), 0.f });
-			Event(ECommand::Finish);
 		}
 
 		void Attached(FQuaySnapshot& S)
@@ -260,7 +284,8 @@ namespace ContainerJugglers
 					C.bVisible = S.ShipState != EQuayShipState::Gone;
 					break;
 				case EQuayCargoLocation::Truck:
-					C.Pose = { QuayLayout::TruckCargoPosition(S.Truck), S.Truck.Yaw };
+					for (const FQuayTruckSnapshot& Truck : S.Trucks)
+						if (Truck.Cargo == Id) C.Pose = { QuayLayout::TruckCargoPosition(Truck.Pose), Truck.Pose.Yaw };
 					break;
 				case EQuayCargoLocation::Crane: C.Pose = S.CraneSpreader; break;
 				case EQuayCargoLocation::Stacker: C.Pose = S.StackerSpreader; break;
@@ -270,13 +295,16 @@ namespace ContainerJugglers
 			S.CraneGantryX = S.CraneSpreader.Position.X;
 		}
 
-		bool DoTransfer(FQuaySnapshot& S, const FCommand& C)
+		bool DoTransfer(FQuaySnapshot& S, const FCommand& C, int32 TruckIndex)
 		{
 			FQuayCargoSnapshot& Box = S.Cargo[C.Cargo];
+			const bool bUsesTruck = C.From == EQuayCargoLocation::Truck || C.To == EQuayCargoLocation::Truck;
+			if (bUsesTruck && (TruckIndex < 0 || TruckIndex >= QuayLayout::TruckCount)) return false;
+			FQuayTruckSnapshot* Truck = bUsesTruck ? &S.Trucks[TruckIndex] : nullptr;
 			if (Box.Location != C.From ||
 				((C.From == EQuayCargoLocation::Ship || C.To == EQuayCargoLocation::Ship) && S.ShipState != EQuayShipState::Docked) ||
-				((C.From == EQuayCargoLocation::Truck || C.To == EQuayCargoLocation::Truck) &&
-					!S.bTruckAtQuay && !S.bTruckAtHandoff))
+				(bUsesTruck && !Truck->bAtQuay && !Truck->bAtHandoff) ||
+				(C.From == EQuayCargoLocation::Truck && Truck->Cargo != C.Cargo))
 			{
 				return false;
 			}
@@ -285,18 +313,18 @@ namespace ContainerJugglers
 			switch (C.To)
 			{
 			case EQuayCargoLocation::Crane:
-				if (S.CraneCargo != INDEX_NONE || (C.From == EQuayCargoLocation::Truck && !S.bTruckAtQuay)) return false;
+				if (S.CraneCargo != INDEX_NONE || (C.From == EQuayCargoLocation::Truck && !Truck->bAtQuay)) return false;
 				Destination = S.CraneSpreader;
 				break;
 			case EQuayCargoLocation::Stacker:
-				if (S.StackerCargo != INDEX_NONE || (C.From == EQuayCargoLocation::Truck && !S.bTruckAtHandoff)) return false;
+				if (S.StackerCargo != INDEX_NONE || (C.From == EQuayCargoLocation::Truck && !Truck->bAtHandoff)) return false;
 				Destination = S.StackerSpreader;
 				break;
 			case EQuayCargoLocation::Truck:
-				if (S.TruckCargo != INDEX_NONE ||
-					(C.From == EQuayCargoLocation::Crane && !S.bTruckAtQuay) ||
-					(C.From == EQuayCargoLocation::Stacker && !S.bTruckAtHandoff)) return false;
-				Destination = { QuayLayout::TruckCargoPosition(S.Truck), S.Truck.Yaw };
+				if (Truck->Cargo != INDEX_NONE ||
+					(C.From == EQuayCargoLocation::Crane && !Truck->bAtQuay) ||
+					(C.From == EQuayCargoLocation::Stacker && !Truck->bAtHandoff)) return false;
+				Destination = { QuayLayout::TruckCargoPosition(Truck->Pose), Truck->Pose.Yaw };
 				break;
 			case EQuayCargoLocation::Yard:
 				if (C.Slot < 0 || C.Slot >= QuayLayout::SlotCount || Sizes[C.Slot] >= QuayLayout::StackLimit) return false;
@@ -317,11 +345,16 @@ namespace ContainerJugglers
 				(Sizes[Box.Slot] == 0 || Stacks[Box.Slot][Sizes[Box.Slot] - 1] != C.Cargo)) return false;
 
 			if (C.From == EQuayCargoLocation::Yard) Stacks[Box.Slot][--Sizes[Box.Slot]] = INDEX_NONE;
-			if (C.From == EQuayCargoLocation::Truck) S.TruckCargo = INDEX_NONE;
+			if (C.From == EQuayCargoLocation::Truck) Truck->Cargo = INDEX_NONE;
 			if (C.From == EQuayCargoLocation::Crane) S.CraneCargo = INDEX_NONE;
 			if (C.From == EQuayCargoLocation::Stacker) S.StackerCargo = INDEX_NONE;
 			if (C.To == EQuayCargoLocation::Yard) Stacks[C.Slot][Sizes[C.Slot]++] = C.Cargo;
-			if (C.To == EQuayCargoLocation::Truck) S.TruckCargo = C.Cargo;
+			if (C.To == EQuayCargoLocation::Truck)
+			{
+				Truck->Cargo = C.Cargo;
+				if (C.From == EQuayCargoLocation::Crane) ++ImportsLoaded;
+				else ++ExportsAssigned;
+			}
 			if (C.To == EQuayCargoLocation::Crane) S.CraneCargo = C.Cargo;
 			if (C.To == EQuayCargoLocation::Stacker) S.StackerCargo = C.Cargo;
 			Box.Location = C.To;
@@ -331,18 +364,152 @@ namespace ContainerJugglers
 			return true;
 		}
 
-		void Step(FQuaySnapshot& S, float Dt)
+		void UpdateFleet(FQuaySnapshot& S, float Dt)
 		{
-			if (CommandIndex >= Commands.Num()) return;
-			const FCommand& C = Commands[CommandIndex];
-			S.bTruckAtQuay = SamePose(S.Truck, QuayLayout::TruckQuayPose());
-			S.bTruckAtHandoff = SamePose(S.Truck, QuayLayout::TruckHandoffPose());
+			using namespace QuayLayout;
+			if (S.Phase == EQuayCallPhase::Departing || S.Phase == EQuayCallPhase::Complete) return;
+			double Before[QuayLayout::TruckCount];
+			for (int32 I = 0; I < QuayLayout::TruckCount; ++I) Before[I] = Fleet[I].Distance;
+			for (int32 I = 0; I < QuayLayout::TruckCount; ++I)
+			{
+				FTruck& T = Fleet[I];
+				if (T.bStopped)
+				{
+					const int32 Cargo = S.Trucks[I].Cargo;
+					bool bNeedsService = false;
+					if (T.bQuay)
+						bNeedsService = bParking || S.Phase == EQuayCallPhase::Arriving ||
+							(S.Phase == EQuayCallPhase::Unloading && ImportsLoaded < ImportCount) ||
+							(S.Phase == EQuayCallPhase::Loading && Cargo != INDEX_NONE);
+					else
+						bNeedsService = (S.Phase == EQuayCallPhase::Unloading && Cargo != INDEX_NONE) ||
+							(S.Phase == EQuayCallPhase::Loading && Cargo == INDEX_NONE && ExportsAssigned < ExportCount);
+					if (T.bHeld || (!T.bServiced && bNeedsService)) continue;
+					T.bStopped = false;
+					T.bServiced = false;
+				}
+				double Gap = TruckLoopLength;
+				for (int32 J = 0; J < QuayLayout::TruckCount; ++J)
+				{
+					if (J == I) continue;
+					double Ahead = FMath::Fmod(Before[J] - Before[I], static_cast<double>(TruckLoopLength));
+					if (Ahead < 0.0) Ahead += TruckLoopLength;
+					Gap = FMath::Min(Gap, Ahead);
+				}
+				double MoveDistance = FMath::Min(static_cast<double>(TruckSpeed * Dt), FMath::Max(0.0, Gap - QuayLayout::TruckSpacing));
+				for (int32 Station = 0; Station < 2; ++Station)
+				{
+					const double Offset = Station == 0 ? 0.0 : TruckHandoffDistance;
+					const double Next = Offset + (FMath::FloorToDouble((T.Distance - Offset) / TruckLoopLength) + 1.0) * TruckLoopLength;
+					const double ToStop = Next - T.Distance;
+					if (ToStop > 0.001 && ToStop <= MoveDistance + 1.e-6)
+					{
+						MoveDistance = ToStop;
+						T.bStopped = true;
+						T.bQuay = Station == 0;
+					}
+				}
+				T.Distance += MoveDistance;
+			}
+			for (int32 I = 0; I < QuayLayout::TruckCount; ++I)
+			{
+				FQuayTruckSnapshot& Truck = S.Trucks[I];
+				Truck.RouteDistance = Fleet[I].Distance;
+				Truck.Pose = TruckLoopPose(static_cast<float>(Fleet[I].Distance));
+				Truck.bAtQuay = Fleet[I].bStopped && Fleet[I].bQuay;
+				Truck.bAtHandoff = Fleet[I].bStopped && !Fleet[I].bQuay;
+			}
+		}
+
+		bool FleetParked() const
+		{
+			using namespace QuayLayout;
+			bool Occupied[QuayLayout::TruckCount] = {};
+			for (int32 I = 0; I < QuayLayout::TruckCount; ++I)
+			{
+				double D = FMath::Fmod(Fleet[I].Distance, static_cast<double>(TruckLoopLength));
+				if (D > 0.1) D -= TruckLoopLength;
+				bool bFound = false;
+				for (int32 J = 0; J < QuayLayout::TruckCount; ++J)
+				{
+					if (FMath::Abs(D + J * QuayLayout::TruckSpacing) < 0.1)
+					{
+						if (Occupied[J]) return false;
+						Occupied[J] = true;
+						bFound = true;
+						break;
+					}
+				}
+				if (!bFound) return false;
+			}
+			return true;
+		}
+
+		void StepWorker(FQuaySnapshot& S, FWorker& W, float Dt)
+		{
+			if (W.Index >= W.Commands.Num()) return;
+			const FCommand& C = W.Commands[W.Index];
+			if (C.Kind == ECommand::WaitLoading)
+			{
+				if (S.Phase == EQuayCallPhase::Loading) ++W.Index;
+				return;
+			}
+			if (C.Kind == ECommand::WaitExports)
+			{
+				if (S.ExportsCompleted == QuayLayout::ExportCount && bParking && FleetParked()) ++W.Index;
+				return;
+			}
+			if (C.Kind == ECommand::WaitQuayImport || C.Kind == ECommand::WaitYardImport ||
+				C.Kind == ECommand::WaitYardExport || C.Kind == ECommand::WaitQuayExport)
+			{
+				if (S.ShipState != EQuayShipState::Docked) return;
+				int32 Expected = INDEX_NONE;
+				for (int32 K = W.Index + 1; K < W.Commands.Num(); ++K)
+				{
+					const FCommand& Next = W.Commands[K];
+					if (Next.Kind == ECommand::Transfer && (Next.From == EQuayCargoLocation::Truck || Next.To == EQuayCargoLocation::Truck))
+					{
+						Expected = Next.Cargo;
+						break;
+					}
+				}
+				const bool bQuay = C.Kind == ECommand::WaitQuayImport || C.Kind == ECommand::WaitQuayExport;
+				const bool bEmpty = C.Kind == ECommand::WaitQuayImport || C.Kind == ECommand::WaitYardExport;
+				for (int32 I = 0; I < QuayLayout::TruckCount; ++I)
+				{
+					const FQuayTruckSnapshot& T = S.Trucks[I];
+					if ((bQuay ? T.bAtQuay : T.bAtHandoff) && !Fleet[I].bHeld &&
+						T.Cargo == (bEmpty ? INDEX_NONE : Expected))
+					{
+						W.Truck = I;
+						Fleet[I].bHeld = true;
+						++W.Index;
+						break;
+					}
+				}
+				return;
+			}
+			if (C.Kind == ECommand::Release)
+			{
+				if (W.Truck != INDEX_NONE)
+				{
+					Fleet[W.Truck].bHeld = false;
+					Fleet[W.Truck].bServiced = true;
+					if (&W == &CraneWorker && S.CraneCargo == QuayLayout::ExportCargoId(QuayLayout::ExportCount - 1))
+					{
+						bParking = true;
+						Fleet[W.Truck].bServiced = false;
+					}
+					W.Truck = INDEX_NONE;
+				}
+				++W.Index;
+				return;
+			}
 			FPose* Moving = nullptr;
 			float Speed = 1.f;
 			switch (C.Kind)
 			{
 			case ECommand::Ship: Moving = &S.Ship; Speed = ShipSpeed; break;
-			case ECommand::Truck: Moving = &S.Truck; Speed = TruckSpeed; break;
 			case ECommand::Stacker: Moving = &S.Stacker; Speed = StackerSpeed; break;
 			case ECommand::Crane: Moving = &S.CraneSpreader; Speed = CraneSpeed; break;
 			case ECommand::StackerSpreader: Moving = &S.StackerSpreader; Speed = HoistSpeed; break;
@@ -350,35 +517,35 @@ namespace ContainerJugglers
 			}
 			if (Moving)
 			{
-				if (!bStarted)
+				if (!W.bStarted)
 				{
-					Start = *Moving;
-					const FVector Delta = C.Target.Position - Start.Position;
+					W.Start = *Moving;
+					const FVector Delta = C.Target.Position - W.Start.Position;
 					const float Horizontal = FVector(Delta.X, Delta.Y, 0.f).Size() / Speed;
 					const float Vertical = FMath::Abs(Delta.Z) / HoistSpeed;
-					const float Rotation = FMath::Abs(FMath::FindDeltaAngleDegrees(Start.Yaw, C.Target.Yaw)) / RotationSpeed;
-					Duration = FMath::Max3(Horizontal, Vertical, Rotation);
-					Elapsed = 0.f;
-					bStarted = true;
+					const float Rotation = FMath::Abs(FMath::FindDeltaAngleDegrees(W.Start.Yaw, C.Target.Yaw)) / RotationSpeed;
+					W.Duration = FMath::Max3(Horizontal, Vertical, Rotation);
+					W.Elapsed = 0.f;
+					W.bStarted = true;
 				}
-				Elapsed += Dt;
-				const float Alpha = Duration > 0.f ? FMath::Min(Elapsed / Duration, 1.f) : 1.f;
-				Moving->Position = FMath::Lerp(Start.Position, C.Target.Position, Alpha);
-				Moving->Yaw = Start.Yaw + FMath::FindDeltaAngleDegrees(Start.Yaw, C.Target.Yaw) * Alpha;
+				W.Elapsed += Dt;
+				const float Alpha = W.Duration > 0.f ? FMath::Min(W.Elapsed / W.Duration, 1.f) : 1.f;
+				Moving->Position = FMath::Lerp(W.Start.Position, C.Target.Position, Alpha);
+				Moving->Yaw = W.Start.Yaw + FMath::FindDeltaAngleDegrees(W.Start.Yaw, C.Target.Yaw) * Alpha;
 				if (C.Kind == ECommand::Stacker)
 				{
 					const FVector Offset = Forward(S.Stacker.Yaw) * QuayLayout::StackerServiceReach;
 					S.StackerSpreader.Position.X = S.Stacker.Position.X + Offset.X;
 					S.StackerSpreader.Position.Y = S.Stacker.Position.Y + Offset.Y;
 				}
-				S.Action = (C.Kind == ECommand::Ship || C.Kind == ECommand::Truck || C.Kind == ECommand::Stacker)
-					? EQuayAction::Driving : (C.Target.Position.Z < Start.Position.Z ? EQuayAction::Lowering :
-						(C.Target.Position.Z > Start.Position.Z ? EQuayAction::Lifting : EQuayAction::Carrying));
+				S.Action = (C.Kind == ECommand::Ship || C.Kind == ECommand::Stacker)
+					? EQuayAction::Driving : (C.Target.Position.Z < W.Start.Position.Z ? EQuayAction::Lowering :
+						(C.Target.Position.Z > W.Start.Position.Z ? EQuayAction::Lifting : EQuayAction::Carrying));
 				if (Alpha >= 1.f)
 				{
 					*Moving = C.Target;
-					bStarted = false;
-					++CommandIndex;
+					W.bStarted = false;
+					++W.Index;
 				}
 			}
 			else
@@ -386,12 +553,9 @@ namespace ContainerJugglers
 				switch (C.Kind)
 				{
 				case ECommand::Transfer:
-					if (!DoTransfer(S, C))
+					if (!DoTransfer(S, C, W.Truck))
 					{
-						UE_LOG(LogTemp, Error, TEXT("Quay transfer command %d failed: cargo %d, %s -> %s, destination slot %d, actual %s slot %d level %d, ship state %d, truck at quay %d handoff %d"),
-							CommandIndex, C.Cargo, LocationName(C.From), LocationName(C.To), C.Slot,
-							LocationName(S.Cargo[C.Cargo].Location), S.Cargo[C.Cargo].Slot, S.Cargo[C.Cargo].Level,
-							static_cast<int32>(S.ShipState), S.bTruckAtQuay, S.bTruckAtHandoff);
+						UE_LOG(LogTemp, Error, TEXT("Quay transfer failed: cargo %d, %s -> %s"), C.Cargo, LocationName(C.From), LocationName(C.To));
 						S.bFaulted = true;
 					}
 					break;
@@ -405,12 +569,20 @@ namespace ContainerJugglers
 				case ECommand::Finish: S.ShipState = EQuayShipState::Gone; S.Phase = EQuayCallPhase::Complete; S.Action = EQuayAction::Complete; break;
 				default: break;
 				}
-				++CommandIndex;
+				++W.Index;
 			}
-			S.bTruckAtQuay = SamePose(S.Truck, QuayLayout::TruckQuayPose());
-			S.bTruckAtHandoff = SamePose(S.Truck, QuayLayout::TruckHandoffPose());
 			Attached(S);
 		}
+
+		void Step(FQuaySnapshot& S, float Dt)
+		{
+			UpdateFleet(S, Dt);
+			Attached(S);
+			StepWorker(S, ShipWorker, Dt);
+			StepWorker(S, CraneWorker, Dt);
+			StepWorker(S, StackerWorker, Dt);
+		}
+
 	};
 
 	FQuaySimulation::FQuaySimulation() { Reset(); }
@@ -421,12 +593,19 @@ namespace ContainerJugglers
 		State = MakeUnique<FState>();
 		Snapshot = FQuaySnapshot();
 		Snapshot.Ship = { QuayLayout::ShipPosition(QuayLayout::ShipApproachX), 0.f };
-		Snapshot.Truck = QuayLayout::TruckQuayPose();
+		for (int32 I = 0; I < QuayLayout::TruckCount; ++I)
+		{
+			State->Fleet[I].Distance = -static_cast<double>(I * QuayLayout::TruckSpacing);
+			Snapshot.Trucks[I].Pose = QuayLayout::TruckLoopPose(static_cast<float>(State->Fleet[I].Distance));
+			Snapshot.Trucks[I].RouteDistance = State->Fleet[I].Distance;
+		}
+		State->Fleet[0].bStopped = true;
+		State->Fleet[0].bQuay = true;
+		Snapshot.Trucks[0].bAtQuay = true;
 		Snapshot.Stacker = QuayLayout::StackerInitialPose();
 		Snapshot.CraneSpreader = QuayLayout::CraneInitialSpreaderPose();
 		Snapshot.StackerSpreader = { Snapshot.Stacker.Position + Forward(Snapshot.Stacker.Yaw) *
 			QuayLayout::StackerServiceReach + FVector(0.f, 0.f, TravelHeight), 0.f };
-		Snapshot.bTruckAtQuay = true;
 		for (int32 Slot = 0; Slot < QuayLayout::SlotCount; ++Slot)
 		{
 			State->Sizes[Slot] = 0;

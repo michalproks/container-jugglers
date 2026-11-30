@@ -1,4 +1,5 @@
 #include "PortScene.h"
+#include "PortTruckMesh.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SceneComponent.h"
@@ -416,6 +417,12 @@ namespace
 	}
 }
 
+UProceduralMeshComponent* ContainerJugglers::MakePortTruckMesh(AActor& Owner, USceneComponent& Parent,
+	FName Name, int32 Index, UMaterialInterface* Material)
+{
+	return MakeMesh(Owner, Parent, Name, BuildTruck(Index), Material);
+}
+
 APortScene::APortScene()
 {
 	PrimaryActorTick.bCanEverTick = false;
@@ -439,8 +446,8 @@ void APortScene::InitializeScene()
 	LiftGuides = MakeMesh(*this, *Carrier, TEXT("LiftGuides"), BuildLiftGuides(), SurfaceMaterial, false);
 	for (int32 Index = 0; Index < TruckCount; ++Index)
 	{
-		Trucks.Add(MakeMesh(*this, Origin, FName(*FString::Printf(TEXT("Truck%d"), Index + 1)),
-			BuildTruck(Index), SurfaceMaterial));
+		Trucks.Add(MakePortTruckMesh(*this, Origin, FName(*FString::Printf(TEXT("Truck%d"), Index + 1)),
+			Index, SurfaceMaterial));
 	}
 	for (int32 Index = 0; Index < ContainerCount; ++Index)
 	{

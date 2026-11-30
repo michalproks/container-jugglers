@@ -33,7 +33,7 @@ private:
 	TObjectPtr<UProceduralMeshComponent> Crane;
 
 	UPROPERTY()
-	TObjectPtr<UProceduralMeshComponent> Truck;
+	TArray<TObjectPtr<UProceduralMeshComponent>> Trucks;
 
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Stacker;
