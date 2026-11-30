@@ -20,7 +20,7 @@ Standalone Game and packaged builds use V-Sync to cap FPS at the active display'
 
 ## Playtest a release build on Windows
 
-From the repository root in the GitHub Copilot app terminal, run:
+In the GitHub Copilot app, accept the repository configuration if prompted, then click **Run** and select **Playtest** if a menu appears. Or run this from the repository root in PowerShell:
 
 ```powershell
 .\Scripts\Playtest.ps1
