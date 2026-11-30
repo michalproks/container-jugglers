@@ -1,0 +1,31 @@
+# Container Jugglers
+
+An automated container-terminal prototype for Unreal Engine 5.8. Watch three trucks queue at a single service bay: a delivery, a buried pickup that requires moving the top container, and a pickup of the first delivery. The demo holds the final yard state until restarted.
+
+## Run on Windows
+
+Install Unreal Engine 5.8 and the Visual Studio C++ game development workload with a Windows SDK. Open `ContainerJugglers.uproject`, build the project modules when prompted, and press **Play**. The project opens on Unreal's empty Entry map; the game builds the terminal when play starts. No content import is required.
+
+| Input | Action |
+| --- | --- |
+| W / A / S / D | Pan relative to the view |
+| Q / E | Orbit left / right |
+| Z / X or mouse wheel | Zoom out / in |
+| Middle mouse drag | Orbit horizontally and vertically |
+| Space | Pause or resume the simulation |
+| R | Restart the scenario |
+
+## Package for Win64
+
+From the repository root in PowerShell, with the engine installed in its default location:
+
+```powershell
+$UE = 'C:\Program Files\Epic Games\UE_5.8'
+$Project = Join-Path (Get-Location).Path 'ContainerJugglers.uproject'
+$Archive = Join-Path (Get-Location).Path 'Saved\Package'
+& "$UE\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$Project" -noP4 -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive "-archivedirectory=$Archive" -unattended
+```
+
+Run `Saved\Package\Windows\ContainerJugglers.exe`. The same Win64 build is intended for Proton; the Steam Deck target is 30 FPS at 1280×800. The demo plays automatically; to use the camera or playback controls on Deck, map the keyboard and mouse controls through Steam Input or connect peripherals.
+
+`ContainerJugglersSim` owns the authoritative jobs, yard, and vehicle state. The `ContainerJugglers` frontend presents read-only snapshots and owns the camera, controls, and HUD. Both modules run in the same process, with no network service.
