@@ -1,0 +1,15 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "Games",
+	"Description": "A code-only container terminal simulation prototype.",
+	"Modules": [
+		{ "Name": "ContainerJugglersSim", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "ContainerJugglers", "Type": "Runtime", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "ProceduralMeshComponent", "Enabled": true },
+		{ "Name": "AndroidFileServer", "Enabled": false },
+		{ "Name": "EnhancedInput", "Enabled": false }
+	]
+}
