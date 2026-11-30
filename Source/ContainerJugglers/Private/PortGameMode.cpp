@@ -6,8 +6,74 @@
 #include "PortScene.h"
 #include "QuayScene.h"
 #include "RailScene.h"
+#include "SharedWorldLayout.h"
+#include "Materials/MaterialInterface.h"
+#include "ProceduralMeshComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogContainerJugglers, Log, All);
+
+namespace
+{
+	static_assert(ContainerJugglers::SharedWorldLayout::QuayOffsetX + ContainerJugglers::QuayLayout::MinX
+		== ContainerJugglers::SharedWorldLayout::MinX);
+	static_assert(ContainerJugglers::SharedWorldLayout::QuayOffsetX + ContainerJugglers::QuayLayout::MaxX
+		== ContainerJugglers::SharedWorldLayout::MaxX);
+	static_assert(ContainerJugglers::SharedWorldLayout::QuayOffsetY + ContainerJugglers::QuayLayout::MinY
+		== ContainerJugglers::SharedWorldLayout::MinY);
+	static_assert(ContainerJugglers::SharedWorldLayout::QuayOffsetY + ContainerJugglers::QuayLayout::MaxY
+		== -1.5f * ContainerJugglers::SharedWorldLayout::DistrictDepth);
+	static_assert(ContainerJugglers::SharedWorldLayout::QuayOffsetY + ContainerJugglers::QuayLayout::WaterEdgeY
+		== ContainerJugglers::SharedWorldLayout::WaterEdgeY);
+	static_assert(ContainerJugglers::SharedWorldLayout::RailOffsetY + ContainerJugglers::RailLayout::MinY
+		>= 1.5f * ContainerJugglers::SharedWorldLayout::DistrictDepth);
+	static_assert(ContainerJugglers::SharedWorldLayout::RailOffsetY + ContainerJugglers::RailLayout::MaxY
+		<= ContainerJugglers::SharedWorldLayout::MaxY);
+
+	void CreateSharedTerrain(UWorld& World)
+	{
+		using namespace ContainerJugglers::SharedWorldLayout;
+		AActor* Terrain = World.SpawnActor<AActor>();
+		if (!ensure(Terrain))
+		{
+			return;
+		}
+		UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(Terrain, TEXT("SharedTerrain"));
+		Terrain->SetRootComponent(Mesh);
+		Terrain->AddInstanceComponent(Mesh);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetGenerateOverlapEvents(false);
+		Mesh->SetCanEverAffectNavigation(false);
+		Mesh->SetCastShadow(false);
+
+		TArray<FVector> Vertices;
+		TArray<int32> Indices;
+		TArray<FVector> Normals;
+		TArray<FLinearColor> Colors;
+		TArray<FProcMeshTangent> Tangents;
+		const auto AddSurface = [&](float FirstY, float LastY, float Z, const FLinearColor& Color)
+		{
+			const int32 Start = Vertices.Num();
+			for (const FVector& Point : {FVector(MinX, FirstY, Z), FVector(MaxX, FirstY, Z),
+				FVector(MaxX, LastY, Z), FVector(MinX, LastY, Z)})
+			{
+				Vertices.Add(Point);
+				Normals.Add(FVector::UpVector);
+				Colors.Add(Color);
+				Tangents.Add(FProcMeshTangent(FVector::ForwardVector, false));
+			}
+			Indices.Append({Start, Start + 2, Start + 1, Start, Start + 3, Start + 2});
+		};
+		AddSurface(WaterEdgeY, MaxY, -2.f, FLinearColor(0.17f, 0.23f, 0.28f));
+		AddSurface(MinY, WaterEdgeY, 9.f, FLinearColor(0.025f, 0.16f, 0.24f));
+		Mesh->CreateMeshSection_LinearColor(0, Vertices, Indices, Normals, {}, Colors, Tangents, false);
+		if (UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr,
+			TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial.VertexColorMaterial")))
+		{
+			Mesh->SetMaterial(0, Material);
+		}
+		Mesh->RegisterComponent();
+	}
+}
 
 APortGameMode::APortGameMode()
 {
@@ -20,21 +86,22 @@ APortGameMode::APortGameMode()
 void APortGameMode::BeginPlay()
 {
 	Super::BeginPlay();
-	Scene = GetWorld()->SpawnActor<APortScene>();
+	CreateSharedTerrain(*GetWorld());
+	Scene = GetWorld()->SpawnActor<APortScene>(ContainerJugglers::SharedWorldLayout::TruckOffset(), FRotator::ZeroRotator);
 	if (ensureMsgf(Scene, TEXT("Failed to spawn the procedural port scene")))
 	{
 		Scene->InitializeScene();
 		Scene->Present(GetSnapshot());
 		UE_LOG(LogContainerJugglers, Display, TEXT("Procedural port initialized; truck scenario started."));
 	}
-	QuayScene = GetWorld()->SpawnActor<AQuayScene>();
+	QuayScene = GetWorld()->SpawnActor<AQuayScene>(ContainerJugglers::SharedWorldLayout::QuayOffset(), FRotator::ZeroRotator);
 	if (ensureMsgf(QuayScene, TEXT("Failed to spawn the procedural quay scene")))
 	{
 		QuayScene->InitializeScene();
 		QuayScene->Present(GetQuaySnapshot());
 		UE_LOG(LogContainerJugglers, Display, TEXT("Procedural quay initialized; ship call started."));
 	}
-	RailScene = GetWorld()->SpawnActor<ARailScene>();
+	RailScene = GetWorld()->SpawnActor<ARailScene>(ContainerJugglers::SharedWorldLayout::RailOffset(), FRotator::ZeroRotator);
 	if (ensureMsgf(RailScene, TEXT("Failed to spawn the procedural rail scene")))
 	{
 		RailScene->InitializeScene();

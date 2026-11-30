@@ -133,14 +133,15 @@ namespace
 		const float CenterX = (MinX + MaxX) * 0.5f;
 		const float CenterY = (MinY + MaxY) * 0.5f;
 		G.Box(FVector(CenterX, CenterY, -32), FVector(MaxX - MinX, MaxY - MinY, 64), Concrete);
-		Stripe(G, CenterX, TrackY, (MaxX - MinX) * 0.5f, 235, Ballast, 0.1f);
-		for (float X = TrackMinX + 30.f; X < TrackMaxX; X += 85.f)
+		const float TrackCenterX = (TrackMinX + TrackMaxX) * 0.5f;
+		Stripe(G, TrackCenterX, TrackY, (TrackMaxX - TrackMinX) * 0.5f, 235, Ballast, 0.1f);
+		for (float X = TrackMinX + 15.f; X <= TrackMaxX - 15.f; X += 85.f)
 		{
 			G.Box(FVector(X, TrackY, 1.5f), FVector(30, 240, 3), Ink);
 		}
 		for (float Y : {TrackY - TrackGaugeHalf, TrackY + TrackGaugeHalf})
 		{
-			G.Box(FVector(CenterX, Y, 5.5f), FVector(TrackMaxX - TrackMinX, 10, 5), Steel);
+			G.Box(FVector(TrackCenterX, Y, 5.5f), FVector(TrackMaxX - TrackMinX, 10, 5), Steel);
 		}
 		for (float X = MinX + 750.f; X < MaxX - 300.f; X += 1800.f)
 		{
@@ -174,7 +175,7 @@ namespace
 			G.Box(FVector((CraneMinX + CraneMaxX) * 0.5f, Y, 3), FVector(CraneMaxX - CraneMinX + 760, 24, 6), Ink);
 			G.Box(FVector((CraneMinX + CraneMaxX) * 0.5f, Y, 7), FVector(CraneMaxX - CraneMinX + 760, 8, 2), Steel);
 		}
-		// The departure portal conceals the consist before the snapshot marks it Gone.
+		// The shed is yard-local; it is not the train's departure boundary.
 		const float ShedLength = MaxX - ExitPortalX;
 		const float ShedX = (ExitPortalX + MaxX) * 0.5f;
 		for (float Side : {-1.f, 1.f})
@@ -323,7 +324,7 @@ namespace
 
 	void ApplyPose(USceneComponent& Component, const FPose& Pose)
 	{
-		Component.SetWorldLocationAndRotation(Pose.Position, FRotator(0.f, Pose.Yaw, 0.f));
+		Component.SetRelativeLocationAndRotation(Pose.Position, FRotator(0.f, Pose.Yaw, 0.f));
 	}
 }
 
@@ -344,7 +345,7 @@ void ARailScene::InitializeScene()
 	}
 	USceneComponent& Origin = *GetRootComponent();
 	Yard = MakeMesh(*this, Origin, TEXT("RailYard"), BuildYard(), SurfaceMaterial, false);
-	Yard->SetWorldLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+	Yard->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
 	Locomotive = MakeMesh(*this, Origin, TEXT("Locomotive"), BuildLocomotive(), SurfaceMaterial);
 	for (int32 Index = 0; Index < WagonCount; ++Index)
 	{
@@ -370,27 +371,28 @@ void ARailScene::Present(const FRailSnapshot& Snapshot)
 	}
 	const bool bTrainVisible = Snapshot.TrainState != ERailTrainState::Gone;
 	ApplyPose(*Locomotive, Snapshot.Locomotive);
-	Locomotive->SetVisibility(bTrainVisible);
+	Locomotive->SetVisibility(bTrainVisible && SharedWorldLayout::OverlapsMapX(Locomotive->Bounds.GetBox()));
 	for (int32 Index = 0; Index < WagonCount; ++Index)
 	{
 		ApplyPose(*Wagons[Index], Snapshot.Wagons[Index].Pose);
-		Wagons[Index]->SetVisibility(bTrainVisible);
+		Wagons[Index]->SetVisibility(bTrainVisible && SharedWorldLayout::OverlapsMapX(Wagons[Index]->Bounds.GetBox()));
 	}
-	Gantry->SetWorldLocationAndRotation(FVector(Snapshot.CraneGantryX, 0, 0), FRotator::ZeroRotator);
-	Trolley->SetWorldLocationAndRotation(FVector(Snapshot.CraneGantryX, Snapshot.CraneSpreader.Position.Y, 0),
+	Gantry->SetRelativeLocationAndRotation(FVector(Snapshot.CraneGantryX, 0, 0), FRotator::ZeroRotator);
+	Trolley->SetRelativeLocationAndRotation(FVector(Snapshot.CraneGantryX, Snapshot.CraneSpreader.Position.Y, 0),
 		FRotator::ZeroRotator);
 	FPose SpreaderPose = Snapshot.CraneSpreader;
 	SpreaderPose.Position.Z += ContainerHeight;
 	ApplyPose(*Spreader, SpreaderPose);
 	const float HoistBottom = SpreaderPose.Position.Z + SpreaderThickness;
 	const float HoistLength = FMath::Max(0.f, TrolleyBottom - HoistBottom);
-	Hoist->SetWorldLocationAndRotation(FVector(SpreaderPose.Position.X, SpreaderPose.Position.Y, HoistBottom),
+	Hoist->SetRelativeLocationAndRotation(FVector(SpreaderPose.Position.X, SpreaderPose.Position.Y, HoistBottom),
 		FRotator(0.f, SpreaderPose.Yaw, 0.f));
-	Hoist->SetWorldScale3D(FVector(1, 1, HoistLength));
+	Hoist->SetRelativeScale3D(FVector(1, 1, HoistLength));
 	for (int32 Index = 0; Index < RailLayout::CargoCount; ++Index)
 	{
 		const FRailCargoSnapshot& Item = Snapshot.Cargo[Index];
 		ApplyPose(*Cargo[Index], Item.Pose);
-		Cargo[Index]->SetVisibility(Item.bVisible && (bTrainVisible || Item.Location != ERailCargoLocation::Wagon));
+		Cargo[Index]->SetVisibility(Item.bVisible && (Item.Location != ERailCargoLocation::Wagon
+			|| (bTrainVisible && SharedWorldLayout::OverlapsMapX(Cargo[Index]->Bounds.GetBox()))));
 	}
 }

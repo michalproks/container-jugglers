@@ -27,7 +27,7 @@ private:
 	void ToggleSimulationPause();
 	void RestartSimulation();
 
-	FVector Focus = FVector(7500.0, -950.0, 0.0);
+	FVector Focus = FVector::ZeroVector;
 	float Yaw = -80.f;
 	float Pitch = -55.f;
 	float OrbitDistance = 26500.f;
