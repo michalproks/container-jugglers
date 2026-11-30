@@ -28,6 +28,8 @@ In the GitHub Copilot app, accept the repository configuration if prompted, then
 
 In Copilot chat, ask it to run `.\Scripts\Playtest.ps1` in the current worktree. The script builds and packages the Win64 **Shipping** game into `Saved\Playtest\Windows`, then opens it in a separate window. For a non-default Unreal Engine 5.8 installation, run `.\Scripts\Playtest.ps1 -EnginePath 'D:\Unreal\UE_5.8'`.
 
+The latest build output is written to `Saved\Playtest.log` so Copilot doesn't mistake Unreal's internal build ports for web previews.
+
 If PowerShell blocks local scripts, use `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Playtest.ps1`. This applies only to that PowerShell process.
 
 ## Package for Win64
