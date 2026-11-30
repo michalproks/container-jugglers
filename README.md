@@ -18,6 +18,18 @@ Standalone Game and packaged builds use V-Sync to cap FPS at the active display'
 | Pause or Space | Pause or resume at the previous speed |
 | R | Restart the scenario at normal speed |
 
+## Playtest a release build on Windows
+
+From the repository root in the GitHub Copilot app terminal, run:
+
+```powershell
+.\Scripts\Playtest.ps1
+```
+
+In Copilot chat, ask it to run `.\Scripts\Playtest.ps1` in the current worktree. The script builds and packages the Win64 **Shipping** game into `Saved\Playtest\Windows`, then opens it in a separate window. For a non-default Unreal Engine 5.8 installation, run `.\Scripts\Playtest.ps1 -EnginePath 'D:\Unreal\UE_5.8'`.
+
+If PowerShell blocks local scripts, use `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Playtest.ps1`. This applies only to that PowerShell process.
+
 ## Package for Win64
 
 From the repository root in PowerShell, with the engine installed in its default location:
