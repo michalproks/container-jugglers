@@ -1,5 +1,6 @@
 #include "PortScene.h"
 #include "PortTruckMesh.h"
+#include "SharedWorldLayout.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SceneComponent.h"
@@ -30,10 +31,12 @@ namespace
 
 	constexpr float LiftGuideTop = 500.f;
 	constexpr float SpreaderThickness = 20.f;
-	constexpr float PlatformStart = RoadApproachX - TruckSpacing * (TruckCount - 1) - 490.f;
-	constexpr float PlatformEnd = RoadEndX + TruckSpacing + 490.f;
+	constexpr float PlatformStart = -4830.f;
+	constexpr float PlatformEnd = 3990.f;
 	constexpr float PlatformCenter = (PlatformStart + PlatformEnd) * 0.5f;
 	constexpr float PlatformHalfLength = (PlatformEnd - PlatformStart) * 0.5f;
+	constexpr float RoadCenterX = (SharedWorldLayout::TruckLocalMinX + SharedWorldLayout::TruckLocalMaxX) * 0.5f;
+	constexpr float RoadHalfLength = (SharedWorldLayout::TruckLocalMaxX - SharedWorldLayout::TruckLocalMinX) * 0.5f;
 
 	struct FGeometry
 	{
@@ -207,12 +210,13 @@ namespace
 	{
 		FGeometry G;
 		G.Box(FVector(PlatformCenter, 10, -31), FVector(2 * PlatformHalfLength, 2200, 60), Concrete);
-		Stripe(G, PlatformCenter, RoadY, PlatformHalfLength - 1.f, RoadHalfWidth, Asphalt, 0);
+		Stripe(G, RoadCenterX, RoadY, RoadHalfLength, RoadHalfWidth, Asphalt, 0);
 		for (float Side : {-1.f, 1.f})
 		{
-			Stripe(G, PlatformCenter, RoadY + Side * (RoadHalfWidth - 8), PlatformHalfLength - 25.f, 3, Steel);
+			Stripe(G, RoadCenterX, RoadY + Side * (RoadHalfWidth - 8), RoadHalfLength, 3, Steel);
 		}
-		for (float X : {-3770.f, -2970.f, -2170.f, -1530.f, 1460.f, 2080.f, 2700.f, 3380.f})
+		for (float X = SharedWorldLayout::TruckLocalMinX + 250.f;
+			X <= SharedWorldLayout::TruckLocalMaxX - 250.f; X += 1500.f)
 		{
 			RoadArrow(G, X);
 		}
@@ -493,13 +497,14 @@ void APortScene::Present(const FPortSnapshot& Snapshot)
 	for (int32 Index = 0; Index < TruckCount; ++Index)
 	{
 		const FTruck& Truck = Snapshot.Trucks[Index];
-		Trucks[Index]->SetVisibility(Truck.bVisible);
 		ApplyPose(*Trucks[Index], Truck.Pose);
+		Trucks[Index]->SetVisibility(Truck.bVisible && SharedWorldLayout::OverlapsMapX(Trucks[Index]->Bounds.GetBox()));
 	}
 	for (int32 Index = 0; Index < ContainerCount; ++Index)
 	{
 		const FContainer& Container = Snapshot.Containers[Index];
-		Containers[Index]->SetVisibility(Container.bVisible);
 		ApplyPose(*Containers[Index], Container.Pose);
+		Containers[Index]->SetVisibility(Container.bVisible
+			&& SharedWorldLayout::OverlapsMapX(Containers[Index]->Bounds.GetBox()));
 	}
 }

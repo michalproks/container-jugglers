@@ -118,6 +118,17 @@ bool FPortScenarioTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("Truck starts outside the terminal"), Truck.Pose.Position.X < -RoadEndX);
 	}
+	TestTrue(TEXT("First truck starts just west of the map edge"),
+		FMath::IsNearlyEqual(Initial.Trucks[0].Pose.Position.X,
+			SharedWorldLayout::TruckLocalMinX - TruckFrontExtent - TruckApproachMargin, 0.1f));
+	TestTrue(TEXT("First truck footprint stays west of the map edge on reset"),
+		Initial.Trucks[0].Pose.Position.X + TruckFrontExtent + TruckApproachMargin <=
+			SharedWorldLayout::TruckLocalMinX + 0.1f);
+	TestTrue(TEXT("Queue extends west from the map-edge approach"),
+		FMath::IsNearlyEqual(Initial.Trucks[TruckCount - 1].Pose.Position.X,
+			Initial.Trucks[0].Pose.Position.X - TruckSpacing * (TruckCount - 1), 0.1f));
+	TestTrue(TEXT("Last departing truck exits beyond the east map edge"),
+		Finished.Trucks[TruckCount - 1].Pose.Position.X >= SharedWorldLayout::TruckLocalMaxX + TruckSpacing - 0.1f);
 	TestTrue(TEXT("Trucks queue visibly before first service ends"), bQueuedBeforeFirstDeparture);
 	TestTrue(TEXT("FIFO service"), bOrdered && bAtBay[0] && bAtBay[1] && bAtBay[2]);
 	TestTrue(TEXT("Following trucks maintain spacing and wait for bay clearance"), bSpacing && bWaitedForClearance);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "SharedWorldLayout.h"
 
 namespace ContainerJugglers
 {
@@ -14,8 +15,11 @@ namespace ContainerJugglers
 	inline constexpr float TruckDeckHeight = 95.f;
 	inline constexpr float RoadY = -650.f;
 	inline constexpr float RoadHalfWidth = 200.f;
-	inline constexpr float RoadEndX = 2700.f;
-	inline constexpr float RoadApproachX = -RoadEndX - 40.f;
+	inline constexpr float RoadEndX = SharedWorldLayout::TruckLocalMaxX;
+	inline constexpr float TruckFrontExtent = 408.f;
+	inline constexpr float TruckApproachMargin = 40.f;
+	inline constexpr float RoadApproachX =
+		SharedWorldLayout::TruckLocalMinX - TruckFrontExtent - TruckApproachMargin;
 	inline constexpr float TruckSpacing = 800.f;
 	inline constexpr float BayX = 700.f;
 	inline constexpr float YardLaneY = -190.f;

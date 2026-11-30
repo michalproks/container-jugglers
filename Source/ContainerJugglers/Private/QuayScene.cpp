@@ -13,7 +13,6 @@ namespace
 
 	const FLinearColor Asphalt(0.055f, 0.073f, 0.090f);
 	const FLinearColor Concrete(0.18f, 0.24f, 0.28f);
-	const FLinearColor Water(0.025f, 0.16f, 0.24f);
 	const FLinearColor Ink(0.02f, 0.03f, 0.04f);
 	const FLinearColor White(0.88f, 0.92f, 0.9f);
 	const FLinearColor Yellow(0.98f, 0.58f, 0.05f);
@@ -180,8 +179,6 @@ namespace
 		FGeometry G;
 		G.Box(FVector((MinX + MaxX) * 0.5f, (WaterEdgeY + MaxY) * 0.5f, -35),
 			FVector(MaxX - MinX, MaxY - WaterEdgeY, 70), Concrete);
-		G.Box(FVector((MinX + MaxX) * 0.5f, (MinY + WaterEdgeY) * 0.5f, 3),
-			FVector(MaxX - MinX, WaterEdgeY - MinY, 12), Water);
 		AddTruckLoop(G);
 		for (int32 Row = 0; Row < Rows; ++Row)
 		{

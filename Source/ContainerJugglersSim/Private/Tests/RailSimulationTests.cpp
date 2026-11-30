@@ -18,6 +18,13 @@ bool FRailScenarioTest::RunTest(const FString& Parameters)
 	bool bCustody = true, bStacks = true, bContinuous = true, bClearance = true;
 	bool bSequence = true, bForward = true, bGeometry = true, bVisibility = true;
 	bool bStayedAtBerth = true;
+	bool bArrivingAtWestEdge = false, bDepartingAtEastEdge = false, bGoneOnlyAfterEastEdge = true;
+	const float RailOffsetX = static_cast<float>(SharedWorldLayout::RailOffset().X);
+	TestTrue(TEXT("Inbound locomotive starts fully west of the shared map"),
+		Initial.TrainState == ERailTrainState::Arriving &&
+		Initial.Locomotive.Position.X + RailLayout::LocomotiveLength * 0.5f + RailOffsetX < SharedWorldLayout::MinX);
+	TestTrue(TEXT("Inbound rear wagon starts fully west of the shared map"),
+		Initial.Wagons[RailLayout::WagonCount - 1].Pose.Position.X + RailLayout::WagonLength * 0.5f + RailOffsetX < SharedWorldLayout::MinX);
 	bool InitialSlots[RailLayout::SlotCount] = {};
 	for (const FRailCargoSnapshot& Box : Initial.Cargo)
 		if (Box.Location == ERailCargoLocation::Yard && Box.Slot >= 0 && Box.Slot < RailLayout::SlotCount)
@@ -38,6 +45,14 @@ bool FRailScenarioTest::RunTest(const FString& Parameters)
 	{
 		Sim.Advance(0.02f);
 		const FRailSnapshot& S = Sim.GetSnapshot();
+		const float RearX = static_cast<float>(S.Wagons[RailLayout::WagonCount - 1].Pose.Position.X) -
+			RailLayout::WagonLength * 0.5f + RailOffsetX;
+		const float FrontX = static_cast<float>(S.Locomotive.Position.X) + RailLayout::LocomotiveLength * 0.5f + RailOffsetX;
+		bArrivingAtWestEdge |= S.TrainState == ERailTrainState::Arriving &&
+			FrontX > SharedWorldLayout::MinX && RearX <= SharedWorldLayout::MinX;
+		bDepartingAtEastEdge |= S.TrainState == ERailTrainState::Departing &&
+			FrontX > SharedWorldLayout::MaxX && RearX <= SharedWorldLayout::MaxX;
+		bGoneOnlyAfterEastEdge &= S.TrainState != ERailTrainState::Gone || RearX > SharedWorldLayout::MaxX;
 		bForward &= S.Locomotive.Position.X >= Previous.Locomotive.Position.X &&
 			S.Locomotive.Position.Y == RailLayout::TrackY && S.Locomotive.Yaw == 0.f;
 		bStayedAtBerth &= S.TrainState != ERailTrainState::Berthed || S.Locomotive.Position.X == RailLayout::BerthX;
@@ -125,10 +140,12 @@ bool FRailScenarioTest::RunTest(const FString& Parameters)
 	}
 	const FRailSnapshot Finished = Sim.GetSnapshot();
 	TestTrue(TEXT("Rail call completes without fault"), Finished.Phase == ERailCallPhase::Complete && !Finished.bFaulted);
+	TestTrue(TEXT("Train enters across the west edge while arriving"), bArrivingAtWestEdge);
 	TestTrue(TEXT("Train holds at the berth throughout service"), bStayedAtBerth);
 	TestTrue(TEXT("Imports precede exactly one reshuffle and exports"), bSequence && Finished.ImportsCompleted == 3 && Finished.ReshufflesCompleted == 1 && Finished.ExportsCompleted == 3);
-	TestTrue(TEXT("Train moves only forward and clears the exit portal"), bForward &&
-		Finished.Wagons[RailLayout::WagonCount - 1].Pose.Position.X - RailLayout::WagonLength * 0.5f > RailLayout::ExitPortalX);
+	TestTrue(TEXT("Train remains active while crossing the east edge and is gone only after clearing it"),
+		bForward && bDepartingAtEastEdge && bGoneOnlyAfterEastEdge && Finished.TrainState == ERailTrainState::Gone &&
+		Finished.Wagons[RailLayout::WagonCount - 1].Pose.Position.X - RailLayout::WagonLength * 0.5f + RailOffsetX > SharedWorldLayout::MaxX);
 	TestTrue(TEXT("Cargo custody, visibility and capacity remain valid"), bCustody && bStacks && bVisibility);
 	TestTrue(TEXT("Crane and cargo travel continuously without clipping"), bContinuous && bClearance && bGeometry);
 	for (int32 Id = 0; Id < RailLayout::CargoCount; ++Id)

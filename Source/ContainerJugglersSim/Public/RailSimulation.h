@@ -1,10 +1,11 @@
 #pragma once
 
 #include "PortSimulation.h"
+#include "SharedWorldLayout.h"
 
 namespace ContainerJugglers
 {
-	// All positions are world-space centimeters, not local district coordinates.
+	// Positions are in the rail district's original coordinates, in centimeters.
 	// Vehicles use ground-level centers; cargo and spreader use box bottom centers.
 	namespace RailLayout
 	{
@@ -22,19 +23,19 @@ namespace ContainerJugglers
 		inline constexpr float MinY = -2600.f;
 		inline constexpr float MaxY = 500.f;
 		inline constexpr float TrackY = -1800.f;
-		inline constexpr float TrackMinX = MinX;
-		inline constexpr float TrackMaxX = MaxX;
+		inline constexpr float TrackMinX = SharedWorldLayout::RailLocalMinX;
+		inline constexpr float TrackMaxX = SharedWorldLayout::RailLocalMaxX;
 		inline constexpr float LocomotiveLength = 620.f;
 		inline constexpr float LocomotiveWidth = 280.f;
 		inline constexpr float WagonLength = 620.f;
 		inline constexpr float WagonWidth = 250.f;
 		inline constexpr float WagonPitch = 650.f;
 		inline constexpr float WagonDeckHeight = 100.f;
-		inline constexpr float ApproachX = 23200.f;
+		inline constexpr float ApproachX = TrackMinX - LocomotiveLength * 0.5f - 1.f;
 		inline constexpr float BerthX = 27300.f;
-		// The train stops only after its entire footprint has passed this portal.
+		// The shed remains local to the yard; departure continues to the map edge.
 		inline constexpr float ExitPortalX = 30500.f;
-		inline constexpr float DepartureX = 33000.f;
+		inline constexpr float DepartureX = TrackMaxX + WagonCount * WagonPitch + WagonLength * 0.5f + 1.f;
 
 		inline constexpr float FirstColumnX = 25350.f;
 		inline constexpr float ColumnPitch = 570.f;
@@ -95,7 +96,7 @@ namespace ContainerJugglers
 	}
 
 	enum class ERailCallPhase : uint8 { Arriving, Unloading, Reshuffling, Loading, Departing, Complete };
-	// Gone means the complete train passed ExitPortalX; wagon cargo is hidden.
+	// Gone means the complete train passed the eastern map edge; wagon cargo is hidden.
 	enum class ERailTrainState : uint8 { Arriving, Berthed, Departing, Gone };
 	enum class ERailCargoLocation : uint8 { Wagon, Crane, Yard };
 	enum class ERailAction : uint8 { Idle, Driving, Lifting, Carrying, Lowering, Complete };
