@@ -5,6 +5,7 @@
 #include "PortPlayerController.h"
 #include "PortScene.h"
 #include "QuayScene.h"
+#include "RailScene.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogContainerJugglers, Log, All);
 
@@ -33,12 +34,20 @@ void APortGameMode::BeginPlay()
 		QuayScene->Present(GetQuaySnapshot());
 		UE_LOG(LogContainerJugglers, Display, TEXT("Procedural quay initialized; ship call started."));
 	}
+	RailScene = GetWorld()->SpawnActor<ARailScene>();
+	if (ensureMsgf(RailScene, TEXT("Failed to spawn the procedural rail scene")))
+	{
+		RailScene->InitializeScene();
+		RailScene->Present(GetRailSnapshot());
+		UE_LOG(LogContainerJugglers, Display, TEXT("Procedural rail yard initialized; train call started."));
+	}
 }
 
 bool APortGameMode::IsPlaybackFinished() const
 {
 	return GetSnapshot().Job == ContainerJugglers::EJob::Complete
-		&& (GetQuaySnapshot().Phase == ContainerJugglers::EQuayCallPhase::Complete || GetQuaySnapshot().bFaulted);
+		&& (GetQuaySnapshot().Phase == ContainerJugglers::EQuayCallPhase::Complete || GetQuaySnapshot().bFaulted)
+		&& (GetRailSnapshot().Phase == ContainerJugglers::ERailCallPhase::Complete || GetRailSnapshot().bFaulted);
 }
 
 void APortGameMode::Tick(float DeltaSeconds)
@@ -73,6 +82,22 @@ void APortGameMode::Tick(float DeltaSeconds)
 			UE_LOG(LogContainerJugglers, Display, TEXT("Ship call complete; holding the final quay yard state."));
 		}
 	}
+	if (GetRailSnapshot().Phase != ContainerJugglers::ERailCallPhase::Complete && !GetRailSnapshot().bFaulted)
+	{
+		RailSimulation.Advance(SimulationDelta);
+		if (RailScene)
+		{
+			RailScene->Present(GetRailSnapshot());
+		}
+		if (GetRailSnapshot().bFaulted)
+		{
+			UE_LOG(LogContainerJugglers, Error, TEXT("Rail yard scenario faulted; holding the last yard state."));
+		}
+		else if (GetRailSnapshot().Phase == ContainerJugglers::ERailCallPhase::Complete)
+		{
+			UE_LOG(LogContainerJugglers, Display, TEXT("Rail yard scenario complete; holding the final yard state."));
+		}
+	}
 }
 
 void APortGameMode::SetSimulationSpeed(int32 Speed)
@@ -105,9 +130,10 @@ void APortGameMode::RestartSimulation()
 {
 	Simulation.Reset();
 	QuaySimulation.Reset();
+	RailSimulation.Reset();
 	SimulationSpeed = 1;
 	bSimulationPaused = false;
-	UE_LOG(LogContainerJugglers, Display, TEXT("Port scenarios restarted."));
+	UE_LOG(LogContainerJugglers, Display, TEXT("All three scenarios restarted."));
 	if (Scene)
 	{
 		Scene->Present(GetSnapshot());
@@ -115,5 +141,9 @@ void APortGameMode::RestartSimulation()
 	if (QuayScene)
 	{
 		QuayScene->Present(GetQuaySnapshot());
+	}
+	if (RailScene)
+	{
+		RailScene->Present(GetRailSnapshot());
 	}
 }

@@ -1,6 +1,8 @@
 # Container Jugglers
 
-An automated container-terminal prototype for Unreal Engine 5.8. Two disconnected districts run independently on the same map. In the straddle-carrier yard, three trucks queue for a delivery, a buried pickup, and a pickup of the first delivery. At the quay, a docked ship unloads four containers and takes on three preloaded exports. Three trucks circulate on a one-way loop with rounded turns and queue at the crane and yard handoffs. A reach stacker serves both faces of the packed, three-high yard. After the ship departs, the final inventories remain visible until restarted.
+An automated container-terminal prototype for Unreal Engine 5.8. Three disconnected districts run independently on the same map. In the straddle-carrier yard, three trucks queue for a delivery, a buried pickup, and a pickup of the first delivery. At the quay, a docked ship unloads four containers and takes on three preloaded exports. Three trucks circulate on a one-way loop with rounded turns and queue at the crane and yard handoffs, while a reach stacker serves both faces of the packed, three-high yard. At the rail yard, a single through track and gantry serve an arriving train: unload three imports, make exactly one reshuffle to reach a buried export, load three exports, then depart forward. Each scenario holds its final state when finished; press **R** to restart all three.
+
+The rail yard is to the right of the quay. Pan right with **D** to explore the map through the rail district; use **A** to pan back.
 
 ## Run on Windows
 
@@ -16,7 +18,7 @@ Standalone Game and packaged builds use V-Sync to cap FPS at the active display'
 | Middle mouse drag | Orbit horizontally and vertically |
 | 1 / 2 / 3 | Run the simulation at 1x / 2x / 4x |
 | Pause or Space | Pause or resume at the previous speed |
-| R | Restart both scenarios at normal speed |
+| R | Restart all three scenarios at normal speed |
 
 ## Playtest a release build on Windows
 

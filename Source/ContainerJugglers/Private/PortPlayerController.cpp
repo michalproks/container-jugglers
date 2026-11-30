@@ -7,6 +7,7 @@
 #include "InputCoreTypes.h"
 #include "PortGameMode.h"
 #include "QuaySimulation.h"
+#include "RailSimulation.h"
 
 namespace
 {
@@ -86,7 +87,7 @@ void APortPlayerController::PlayerTick(float DeltaSeconds)
 	const FVector PanRight(-PanForward.Y, PanForward.X, 0.0);
 	const FVector Pan = PanForward * KeyAxis(EKeys::W, EKeys::S) + PanRight * KeyAxis(EKeys::D, EKeys::A);
 	Focus += Pan.GetClampedToMaxSize(1.0) * (OrbitDistance * 0.35f * DeltaSeconds);
-	Focus.X = FMath::Clamp(Focus.X, -4000.0, static_cast<double>(ContainerJugglers::QuayLayout::MaxX));
+	Focus.X = FMath::Clamp(Focus.X, -4000.0, static_cast<double>(ContainerJugglers::RailLayout::MaxX));
 	Focus.Y = FMath::Clamp(Focus.Y, static_cast<double>(ContainerJugglers::QuayLayout::MinY),
 		static_cast<double>(ContainerJugglers::QuayLayout::MaxY));
 }
