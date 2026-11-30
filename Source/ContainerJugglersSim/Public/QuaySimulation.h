@@ -16,6 +16,7 @@ namespace ContainerJugglers
 		inline constexpr int32 SlotCount = Rows * Columns;
 		inline constexpr int32 StackLimit = 3;
 		inline constexpr int32 ShipSlotCount = 4;
+		inline constexpr int32 TruckCount = 3;
 
 		// The existing platform ends at X=3990. Water begins at the quay edge.
 		inline constexpr float MinX = 5000.f;
@@ -48,6 +49,40 @@ namespace ContainerJugglers
 		inline constexpr float TruckYardY = -1400.f;
 		inline constexpr float TruckQuayX = 10500.f;
 		inline constexpr float TruckHandoffX = 8200.f;
+		inline constexpr float TruckTurnRadius = (TruckYardY - TruckQuayY) * 0.5f;
+		inline constexpr float TruckSpacing = 1200.f;
+		inline constexpr float TruckHalfTurnLength = PI * TruckTurnRadius;
+		inline constexpr float TruckLoopLength = 2.f * (TruckEastX - TruckWestX) + 2.f * TruckHalfTurnLength;
+		inline constexpr float TruckHandoffDistance = TruckEastX - TruckQuayX + TruckHalfTurnLength + TruckEastX - TruckHandoffX;
+
+		// Distance is measured clockwise from the quay service point.  The
+		// semicircles meet the straight lanes tangentially; yaw follows the tangent.
+		inline FPose TruckLoopPose(float Distance)
+		{
+			float D = FMath::Fmod(Distance, TruckLoopLength);
+			if (D < 0.f) D += TruckLoopLength;
+			const float First = TruckEastX - TruckQuayX;
+			const float Straight = TruckEastX - TruckWestX;
+			if (D < First) return { FVector(TruckQuayX + D, TruckQuayY, 0.f), 0.f };
+			D -= First;
+			if (D < TruckHalfTurnLength)
+			{
+				const float A = D / TruckTurnRadius;
+				return { FVector(TruckEastX + TruckTurnRadius * FMath::Sin(A),
+					TruckQuayY + TruckTurnRadius * (1.f - FMath::Cos(A)), 0.f), FMath::RadiansToDegrees(A) };
+			}
+			D -= TruckHalfTurnLength;
+			if (D < Straight) return { FVector(TruckEastX - D, TruckYardY, 0.f), 180.f };
+			D -= Straight;
+			if (D < TruckHalfTurnLength)
+			{
+				const float A = D / TruckTurnRadius;
+				return { FVector(TruckWestX - TruckTurnRadius * FMath::Sin(A),
+					TruckYardY - TruckTurnRadius * (1.f - FMath::Cos(A)), 0.f), 180.f + FMath::RadiansToDegrees(A) };
+			}
+			D -= TruckHalfTurnLength;
+			return { FVector(TruckWestX + D, TruckQuayY, 0.f), 0.f };
+		}
 
 		// Boxes run along X; adjacent columns and rows have a 10 cm gap.
 		inline constexpr float FirstColumnX = 8200.f;
@@ -80,34 +115,15 @@ namespace ContainerJugglers
 
 		inline FPose TruckQuayPose()
 		{
-			return { FVector(TruckQuayX, TruckQuayY, 0.f), 0.f };
+			return TruckLoopPose(0.f);
 		}
 		inline FPose TruckHandoffPose()
 		{
-			return { FVector(TruckHandoffX, TruckYardY, 0.f), 180.f };
+			return TruckLoopPose(TruckHandoffDistance);
 		}
 		inline FVector TruckCargoPosition(const FPose& Truck)
 		{
 			return Truck.Position + FVector(0.f, 0.f, TruckDeckZ);
-		}
-
-		// Directed loop: quay -> east turn -> north turn -> handoff ->
-		// west turn -> south turn -> quay. Both loaded and empty legs follow it.
-		// At corners yaw is the incoming heading; pivot to the next segment
-		// heading in place. Waypoint zero is the initial east-facing stop.
-		inline constexpr int32 TruckWaypointCount = 6;
-		inline FPose TruckWaypoint(int32 Index)
-		{
-			check(Index >= 0 && Index < TruckWaypointCount);
-			switch (Index)
-			{
-			case 0: return TruckQuayPose();
-			case 1: return { FVector(TruckEastX, TruckQuayY, 0.f), 0.f };
-			case 2: return { FVector(TruckEastX, TruckYardY, 0.f), 90.f };
-			case 3: return TruckHandoffPose();
-			case 4: return { FVector(TruckWestX, TruckYardY, 0.f), 180.f };
-			default: return { FVector(TruckWestX, TruckQuayY, 0.f), -90.f };
-			}
 		}
 
 		// Approach a row from its outward lane, facing the row. Back out to
@@ -206,18 +222,27 @@ namespace ContainerJugglers
 		bool bVisible = true;
 	};
 
+	struct FQuayTruckSnapshot
+	{
+		FPose Pose;
+		int32 Cargo = INDEX_NONE;
+		// Unwrapped forward distance, useful for following traffic and queue order.
+		double RouteDistance = 0.0;
+		bool bAtQuay = false;
+		bool bAtHandoff = false;
+	};
+
 	struct FQuaySnapshot
 	{
 		FPose Ship;
 		EQuayShipState ShipState = EQuayShipState::Arriving;
-		FPose Truck;
+		FQuayTruckSnapshot Trucks[QuayLayout::TruckCount];
 		FPose Stacker;
 		// World-space bottom-center poses; cargo attached to a handler shares
 		// its spreader pose. Crane gantry X and trolley Y are independently visible.
 		FPose CraneSpreader;
 		FPose StackerSpreader;
 		float CraneGantryX = QuayLayout::TruckQuayX;
-		int32 TruckCargo = INDEX_NONE;
 		int32 CraneCargo = INDEX_NONE;
 		int32 StackerCargo = INDEX_NONE;
 		FQuayCargoSnapshot Cargo[QuayLayout::CargoCount];
@@ -226,8 +251,6 @@ namespace ContainerJugglers
 		int32 ImportsCompleted = 0;
 		int32 ExportsCompleted = 0;
 		int32 ActiveCargo = INDEX_NONE;
-		bool bTruckAtQuay = false;
-		bool bTruckAtHandoff = false;
 		bool bFaulted = false;
 	};
 

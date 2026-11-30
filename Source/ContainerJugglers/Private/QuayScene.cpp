@@ -1,4 +1,5 @@
 #include "QuayScene.h"
+#include "PortTruckMesh.h"
 
 #include "Components/SceneComponent.h"
 #include "Materials/MaterialInterface.h"
@@ -48,16 +49,21 @@ namespace
 			Tangents.Add(Tangent);
 		}
 
+		void Face(const FVector& A, const FVector& B, const FVector& C, const FVector& D,
+			const FVector& Normal, const FProcMeshTangent& Tangent, const FLinearColor& Color)
+		{
+			const int32 Start = Vertices.Num();
+			Vertex(A, Normal, Tangent, Color);
+			Vertex(B, Normal, Tangent, Color);
+			Vertex(C, Normal, Tangent, Color);
+			Vertex(D, Normal, Tangent, Color);
+			Indices.Append({Start, Start + 2, Start + 1, Start, Start + 3, Start + 2});
+		}
+
 		void Quad(const FVector& Center, const FVector& U, const FVector& V, const FLinearColor& Color)
 		{
-			const FVector Normal = FVector::CrossProduct(U, V).GetSafeNormal();
-			const FProcMeshTangent Tangent(U.GetSafeNormal(), false);
-			const int32 Start = Vertices.Num();
-			Vertex(Center - U - V, Normal, Tangent, Color);
-			Vertex(Center + U - V, Normal, Tangent, Color);
-			Vertex(Center + U + V, Normal, Tangent, Color);
-			Vertex(Center - U + V, Normal, Tangent, Color);
-			Indices.Append({Start, Start + 2, Start + 1, Start, Start + 3, Start + 2});
+			Face(Center - U - V, Center + U - V, Center + U + V, Center - U + V,
+				FVector::CrossProduct(U, V).GetSafeNormal(), FProcMeshTangent(U.GetSafeNormal(), false), Color);
 		}
 
 		void Box(const FVector& Center, const FVector& Size, const FLinearColor& Color)
@@ -123,6 +129,52 @@ namespace
 		}
 	}
 
+	FVector RoadDirection(const FPose& Pose)
+	{
+		return FRotator(0.f, Pose.Yaw, 0.f).Vector();
+	}
+
+	void AddTruckLoop(FGeometry& G)
+	{
+		const int32 SegmentCount = FMath::CeilToInt(TruckLoopLength / 75.f);
+		const auto RoadEdge = [](const FPose& Pose)
+		{
+			const FVector Tangent = RoadDirection(Pose);
+			return FVector(-Tangent.Y, Tangent.X, 0.f) * (TruckRoadWidth * 0.5f);
+		};
+		FPose Start = TruckLoopPose(0.f);
+		for (int32 Segment = 1; Segment <= SegmentCount; ++Segment)
+		{
+			const FPose End = TruckLoopPose(Segment < SegmentCount ? TruckLoopLength * Segment / SegmentCount : 0.f);
+			const FVector StartCenter = Start.Position + FVector(0, 0, 1);
+			const FVector EndCenter = End.Position + FVector(0, 0, 1);
+			const FVector StartEdge = RoadEdge(Start);
+			const FVector EndEdge = RoadEdge(End);
+			G.Face(StartCenter - StartEdge, EndCenter - EndEdge, EndCenter + EndEdge, StartCenter + StartEdge,
+				FVector::UpVector, FProcMeshTangent(RoadDirection(Start), false), Asphalt);
+			Start = End;
+		}
+		for (float Distance = 900.f; Distance < TruckLoopLength; Distance += 1400.f)
+		{
+			const FPose Pose = TruckLoopPose(Distance);
+			Arrow(G, Pose.Position + FVector(0, 0, 5), RoadDirection(Pose));
+		}
+		for (float Stop : {0.f, TruckHandoffDistance})
+		{
+			for (int32 Index = 0; Index < QuayLayout::TruckCount; ++Index)
+			{
+				const FPose Pose = TruckLoopPose(Stop - Index * QuayLayout::TruckSpacing);
+				const FVector Forward = RoadDirection(Pose);
+				const FVector Side(-Forward.Y, Forward.X, 0.f);
+				for (float Edge : {-1.f, 1.f})
+				{
+					G.Quad(Pose.Position + Side * (Edge * 180.f) + FVector(0, 0, 6),
+						Forward * (Index == 0 ? TruckLength * 0.5f : 90.f), Side * 9.f, Index == 0 ? Yellow : Steel);
+				}
+			}
+		}
+	}
+
 	FGeometry BuildSurface()
 	{
 		FGeometry G;
@@ -130,34 +182,7 @@ namespace
 			FVector(MaxX - MinX, MaxY - WaterEdgeY, 70), Concrete);
 		G.Box(FVector((MinX + MaxX) * 0.5f, (MinY + WaterEdgeY) * 0.5f, 3),
 			FVector(MaxX - MinX, WaterEdgeY - MinY, 12), Water);
-		constexpr float RoadCenterX = (TruckWestX + TruckEastX) * 0.5f;
-		constexpr float RoadCenterY = (TruckQuayY + TruckYardY) * 0.5f;
-		constexpr float LoopHalfWidth = TruckRoadWidth * 0.5f;
-		for (float Y : {TruckQuayY, TruckYardY})
-		{
-			Stripe(G, RoadCenterX, Y, (TruckEastX - TruckWestX) * 0.5f, LoopHalfWidth, Asphalt, 1);
-			for (float X : {7600.f, 9800.f, 12000.f})
-			{
-				Arrow(G, FVector(X, Y, 5), Y == TruckQuayY ? FVector::ForwardVector : -FVector::ForwardVector);
-			}
-		}
-		for (float X : {TruckWestX, TruckEastX})
-		{
-			Stripe(G, X, RoadCenterY, LoopHalfWidth, (TruckYardY - TruckQuayY) * 0.5f, Asphalt, 1.1f);
-			for (float Y : {TruckQuayY, TruckYardY})
-			{
-				// Widen each corner to include the truck's swept footprint as it turns.
-				Stripe(G, X, Y, 480, 480, Asphalt, 1.2f);
-			}
-			Arrow(G, FVector(X, RoadCenterY, 5), X == TruckEastX ? FVector::RightVector : -FVector::RightVector);
-		}
-		for (const FPose& Stop : { TruckQuayPose(), TruckHandoffPose() })
-		{
-			for (float Side : {-1.f, 1.f})
-			{
-				Stripe(G, Stop.Position.X, Stop.Position.Y + Side * 180.f, TruckLength * 0.5f, 9.f, Yellow);
-			}
-		}
+		AddTruckLoop(G);
 		for (int32 Row = 0; Row < Rows; ++Row)
 		{
 			const float Y = Row == 0 ? SouthRowY : NorthRowY;
@@ -231,23 +256,6 @@ namespace
 	{
 		FGeometry G;
 		G.Box(FVector::ZeroVector, FVector(ContainerLength * 0.8f, 85, 40), Steel);
-		return G;
-	}
-
-	FGeometry BuildTruck()
-	{
-		FGeometry G;
-		G.Box(FVector(40, 0, 60), FVector(780, TruckWidth - 30, 36), Ink);
-		G.Box(FVector(-30, 0, TruckDeckZ - 7), FVector(590, TruckWidth - 45, 16), Steel);
-		G.Box(FVector(335, 0, 115), FVector(180, TruckWidth - 15, 150), Yellow);
-		G.Box(FVector(380, 0, 160), FVector(130, TruckWidth - 25, 70), Glass);
-		for (float Side : {-1.f, 1.f})
-		{
-			for (float X : {-260.f, 325.f})
-			{
-				G.Wheel(FVector(X, Side * 120.f, 38), 38, 34);
-			}
-		}
 		return G;
 	}
 
@@ -325,7 +333,11 @@ void AQuayScene::InitializeScene()
 	Surface = MakeMesh(*this, Origin, TEXT("QuaySurface"), BuildSurface(), SurfaceMaterial, false);
 	Ship = MakeMesh(*this, Origin, TEXT("Ship"), BuildShip(), SurfaceMaterial);
 	Crane = MakeMesh(*this, Origin, TEXT("QuayCrane"), BuildCrane(), SurfaceMaterial);
-	Truck = MakeMesh(*this, Origin, TEXT("QuayTruck"), BuildTruck(), SurfaceMaterial);
+	for (int32 Index = 0; Index < QuayLayout::TruckCount; ++Index)
+	{
+		Trucks.Add(MakePortTruckMesh(*this, Origin, FName(*FString::Printf(TEXT("QuayTruck%d"), Index + 1)),
+			Index, SurfaceMaterial));
+	}
 	Stacker = MakeMesh(*this, Origin, TEXT("ReachStacker"), BuildStacker(), SurfaceMaterial);
 	CraneSpreader = MakeMesh(*this, Origin, TEXT("CraneSpreader"), BuildSpreader(), SurfaceMaterial);
 	CraneTrolley = MakeMesh(*this, Origin, TEXT("CraneTrolley"), BuildCraneTrolley(), SurfaceMaterial);
@@ -348,7 +360,10 @@ void AQuayScene::Present(const FQuaySnapshot& Snapshot)
 
 	ApplyPose(*Ship, Snapshot.Ship);
 	Ship->SetVisibility(Snapshot.ShipState != EQuayShipState::Gone);
-	ApplyPose(*Truck, Snapshot.Truck);
+	for (int32 Index = 0; Index < QuayLayout::TruckCount; ++Index)
+	{
+		ApplyPose(*Trucks[Index], Snapshot.Trucks[Index].Pose);
+	}
 	ApplyPose(*Stacker, Snapshot.Stacker);
 	Crane->SetRelativeLocation(FVector(Snapshot.CraneGantryX, 0, 0));
 	FPose CraneSpreaderPose = Snapshot.CraneSpreader;
