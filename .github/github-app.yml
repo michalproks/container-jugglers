@@ -1,1 +1,5 @@
+scripts:
+  - name: Playtest
+    command: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Playtest.ps1
+
 auto_open_in_browser: false
