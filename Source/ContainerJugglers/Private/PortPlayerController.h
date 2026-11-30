@@ -27,10 +27,10 @@ private:
 	void ToggleSimulationPause();
 	void RestartSimulation();
 
-	FVector Focus = FVector(0.0, -25.0, 0.0);
-	float Yaw = 45.f;
-	float Pitch = -35.26439f;
-	float OrbitDistance = 6500.f;
+	FVector Focus = FVector(7500.0, -950.0, 0.0);
+	float Yaw = -80.f;
+	float Pitch = -55.f;
+	float OrbitDistance = 26500.f;
 	float TargetYaw = Yaw;
 	float TargetPitch = Pitch;
 	float TargetOrbitDistance = OrbitDistance;

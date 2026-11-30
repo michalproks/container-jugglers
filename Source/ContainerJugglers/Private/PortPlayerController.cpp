@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "InputCoreTypes.h"
 #include "PortGameMode.h"
+#include "QuaySimulation.h"
 
 namespace
 {
@@ -15,7 +16,7 @@ namespace
 	constexpr float MaxPitch = -15.f;
 	constexpr float HorizontalFOV = 55.f;
 	constexpr float MinOrbitDistance = 2000.f;
-	constexpr float MaxOrbitDistance = 11000.f;
+	constexpr float MaxOrbitDistance = 35000.f;
 }
 
 APortPlayerController::APortPlayerController()
@@ -85,8 +86,9 @@ void APortPlayerController::PlayerTick(float DeltaSeconds)
 	const FVector PanRight(-PanForward.Y, PanForward.X, 0.0);
 	const FVector Pan = PanForward * KeyAxis(EKeys::W, EKeys::S) + PanRight * KeyAxis(EKeys::D, EKeys::A);
 	Focus += Pan.GetClampedToMaxSize(1.0) * (OrbitDistance * 0.35f * DeltaSeconds);
-	Focus.X = FMath::Clamp(Focus.X, -3500.0, 3500.0);
-	Focus.Y = FMath::Clamp(Focus.Y, -2200.0, 2200.0);
+	Focus.X = FMath::Clamp(Focus.X, -4000.0, static_cast<double>(ContainerJugglers::QuayLayout::MaxX));
+	Focus.Y = FMath::Clamp(Focus.Y, static_cast<double>(ContainerJugglers::QuayLayout::MinY),
+		static_cast<double>(ContainerJugglers::QuayLayout::MaxY));
 }
 
 void APortPlayerController::CalcCamera(float, FMinimalViewInfo& OutResult)

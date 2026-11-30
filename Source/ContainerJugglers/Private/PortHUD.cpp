@@ -49,6 +49,23 @@ namespace
 		}
 		return TEXT("-");
 	}
+
+	const TCHAR* QuayPhaseText(const FQuaySnapshot& Quay)
+	{
+		if (Quay.bFaulted)
+		{
+			return TEXT("Operations stopped");
+		}
+		switch (Quay.Phase)
+		{
+		case EQuayCallPhase::Arriving:  return TEXT("Ship approaching");
+		case EQuayCallPhase::Unloading: return TEXT("Unloading imports");
+		case EQuayCallPhase::Loading:   return TEXT("Loading exports");
+		case EQuayCallPhase::Departing: return TEXT("Ship departing");
+		case EQuayCallPhase::Complete:  return TEXT("Ship departed");
+		}
+		return TEXT("No active call");
+	}
 }
 
 void APortHUD::DrawHUD()
@@ -66,6 +83,7 @@ void APortHUD::DrawHUD()
 	}
 
 	const FPortSnapshot& Snapshot = GameMode->GetSnapshot();
+	const FQuaySnapshot& Quay = GameMode->GetQuaySnapshot();
 	const float Scale = FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 800.f);
 	constexpr float TextScale = 1.35f;
 	UFont* Font = GEngine->GetMediumFont();
@@ -83,11 +101,12 @@ void APortHUD::DrawHUD()
 		DrawText(Value, Color, X * Scale, Y * Scale, Font, TextScale * Scale, false);
 	};
 
-	const bool bComplete = Snapshot.Job == EJob::Complete;
+	const bool bComplete = GameMode->IsPlaybackFinished();
 	const bool bPaused = GameMode->IsSimulationPaused();
-	const FLinearColor StatusColor = bComplete ? FLinearColor(0.51f, 0.94f, 0.71f)
+	const FLinearColor StatusColor = bComplete && Quay.bFaulted ? FLinearColor(1.f, 0.47f, 0.4f)
+		: bComplete ? FLinearColor(0.51f, 0.94f, 0.71f)
 		: bPaused ? FLinearColor(1.f, 0.79f, 0.4f) : Accent;
-	const FString Status = bComplete ? TEXT("COMPLETE") : bPaused ? TEXT("PAUSED")
+	const FString Status = bComplete ? (Quay.bFaulted ? TEXT("STOPPED") : TEXT("COMPLETE")) : bPaused ? TEXT("PAUSED")
 		: FString::Printf(TEXT("%dx SPEED"), GameMode->GetSimulationSpeed());
 
 	int32 Queued = 0;
@@ -101,8 +120,8 @@ void APortHUD::DrawHUD()
 		Action += FString::Printf(TEXT("  |  C%02d"), Snapshot.HandlingContainer + 1);
 	}
 
-	Rect(Panel, 16.f, 16.f, 444.f, 176.f);
-	Rect(StatusColor, 16.f, 16.f, 3.f, 176.f);
+	Rect(Panel, 16.f, 16.f, 444.f, 241.f);
+	Rect(StatusColor, 16.f, 16.f, 3.f, 241.f);
 	DrawText(TEXT("Container Jugglers"), Ink, 32.f * Scale, 25.f * Scale, Font, 1.8f * Scale, false);
 	Rect(FLinearColor(0.07f, 0.13f, 0.19f), 346.f, 26.f, 100.f, 27.f);
 	float StatusWidth = 0.f;
@@ -118,6 +137,11 @@ void APortHUD::DrawHUD()
 		Text(FString::Printf(TEXT("T%d  %s"), Index + 1, TruckText(Snapshot.Trucks[Index].State)),
 			Index == Snapshot.ServiceTruck ? Accent : Secondary, 32.f + 136.f * Index, 153.f);
 	}
+	Rect(FLinearColor(0.12f, 0.21f, 0.27f), 32.f, 181.f, 412.f, 1.f);
+	Text(FString::Printf(TEXT("Quay: %s"), QuayPhaseText(Quay)), Ink, 32.f, 190.f);
+	Text(FString::Printf(TEXT("Imports %d/%d   |   Exports %d/%d"),
+		Quay.ImportsCompleted, QuayLayout::ImportCount, Quay.ExportsCompleted, QuayLayout::ExportCount),
+		Secondary, 32.f, 218.f);
 
 	constexpr float ControlsWidth = 686.f;
 	constexpr float ControlsHeight = 66.f;
