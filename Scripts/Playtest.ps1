@@ -14,8 +14,10 @@ if (-not (Test-Path -LiteralPath $uat -PathType Leaf)) {
     throw "RunUAT.bat was not found at '$uat'. Pass -EnginePath with the Unreal Engine 5.8 install directory."
 }
 
+# Copilot can mistake UBA's non-HTTP listener announcement for a web preview.
 & $uat BuildCookRun "-project=$project" -noP4 -platform=Win64 -clientconfig=Shipping `
-    -build -cook -stage -pak -archive "-archivedirectory=$archive" -unattended
+    -build -cook -stage -pak -archive "-archivedirectory=$archive" -unattended |
+    Where-Object { $_ -notmatch '^\s*UbaServer - Listening on ' }
 if ($LASTEXITCODE -ne 0) {
     throw "Shipping packaging failed (RunUAT exit code $LASTEXITCODE). See the build output above."
 }
