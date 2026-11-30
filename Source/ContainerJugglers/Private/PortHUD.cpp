@@ -84,6 +84,7 @@ void APortHUD::DrawHUD()
 
 	const FPortSnapshot& Snapshot = GameMode->GetSnapshot();
 	const FQuaySnapshot& Quay = GameMode->GetQuaySnapshot();
+	const FRailSnapshot& Rail = GameMode->GetRailSnapshot();
 	const float Scale = FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 800.f);
 	constexpr float TextScale = 1.35f;
 	UFont* Font = GEngine->GetMediumFont();
@@ -103,10 +104,11 @@ void APortHUD::DrawHUD()
 
 	const bool bComplete = GameMode->IsPlaybackFinished();
 	const bool bPaused = GameMode->IsSimulationPaused();
-	const FLinearColor StatusColor = bComplete && Quay.bFaulted ? FLinearColor(1.f, 0.47f, 0.4f)
+	const bool bFaulted = Quay.bFaulted || Rail.bFaulted;
+	const FLinearColor StatusColor = bComplete && bFaulted ? FLinearColor(1.f, 0.47f, 0.4f)
 		: bComplete ? FLinearColor(0.51f, 0.94f, 0.71f)
 		: bPaused ? FLinearColor(1.f, 0.79f, 0.4f) : Accent;
-	const FString Status = bComplete ? (Quay.bFaulted ? TEXT("STOPPED") : TEXT("COMPLETE")) : bPaused ? TEXT("PAUSED")
+	const FString Status = bComplete ? (bFaulted ? TEXT("STOPPED") : TEXT("COMPLETE")) : bPaused ? TEXT("PAUSED")
 		: FString::Printf(TEXT("%dx SPEED"), GameMode->GetSimulationSpeed());
 
 	int32 Queued = 0;

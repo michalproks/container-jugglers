@@ -3,10 +3,12 @@
 #include "GameFramework/GameModeBase.h"
 #include "PortSimulation.h"
 #include "QuaySimulation.h"
+#include "RailSimulation.h"
 #include "PortGameMode.generated.h"
 
 class APortScene;
 class AQuayScene;
+class ARailScene;
 
 UCLASS()
 class APortGameMode : public AGameModeBase
@@ -18,6 +20,7 @@ public:
 
 	const ContainerJugglers::FPortSnapshot& GetSnapshot() const { return Simulation.GetSnapshot(); }
 	const ContainerJugglers::FQuaySnapshot& GetQuaySnapshot() const { return QuaySimulation.GetSnapshot(); }
+	const ContainerJugglers::FRailSnapshot& GetRailSnapshot() const { return RailSimulation.GetSnapshot(); }
 	bool IsPlaybackFinished() const;
 	bool IsSimulationPaused() const { return bSimulationPaused; }
 	int32 GetSimulationSpeed() const { return SimulationSpeed; }
@@ -32,6 +35,7 @@ protected:
 private:
 	ContainerJugglers::FPortSimulation Simulation;
 	ContainerJugglers::FQuaySimulation QuaySimulation;
+	ContainerJugglers::FRailSimulation RailSimulation;
 	int32 SimulationSpeed = 1;
 	bool bSimulationPaused = false;
 
@@ -40,4 +44,7 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<AQuayScene> QuayScene;
+
+	UPROPERTY()
+	TObjectPtr<ARailScene> RailScene;
 };
