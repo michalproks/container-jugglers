@@ -22,14 +22,16 @@ private:
 	void ChangeZoom(float Steps);
 	void ZoomIn();
 	void ZoomOut();
+	template <int32 Speed>
+	void SelectSimulationSpeed();
 	void ToggleSimulationPause();
 	void RestartSimulation();
 
 	FVector Focus = FVector(0.0, -25.0, 0.0);
 	float Yaw = 45.f;
 	float Pitch = -35.26439f;
-	float OrthoWidth = 6400.f;
+	float OrbitDistance = 6500.f;
 	float TargetYaw = Yaw;
 	float TargetPitch = Pitch;
-	float TargetOrthoWidth = OrthoWidth;
+	float TargetOrbitDistance = OrbitDistance;
 };

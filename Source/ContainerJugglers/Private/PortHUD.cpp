@@ -87,7 +87,8 @@ void APortHUD::DrawHUD()
 	const bool bPaused = GameMode->IsSimulationPaused();
 	const FLinearColor StatusColor = bComplete ? FLinearColor(0.51f, 0.94f, 0.71f)
 		: bPaused ? FLinearColor(1.f, 0.79f, 0.4f) : Accent;
-	const TCHAR* Status = bComplete ? TEXT("COMPLETE") : bPaused ? TEXT("PAUSED") : TEXT("RUNNING");
+	const FString Status = bComplete ? TEXT("COMPLETE") : bPaused ? TEXT("PAUSED")
+		: FString::Printf(TEXT("%dx SPEED"), GameMode->GetSimulationSpeed());
 
 	int32 Queued = 0;
 	for (const FTruck& Truck : Snapshot.Trucks)
@@ -124,6 +125,8 @@ void APortHUD::DrawHUD()
 	const float ControlsY = Canvas->SizeY / Scale - ControlsHeight - 16.f;
 	Rect(Panel, ControlsX, ControlsY, ControlsWidth, ControlsHeight);
 	Rect(Accent, ControlsX, ControlsY, ControlsWidth, 2.f);
-	Text(TEXT("WASD  Pan     Q / E  Orbit     Middle drag  Orbit / tilt"), Ink, ControlsX + 16.f, ControlsY + 9.f);
-	Text(TEXT("Z / X or wheel  Zoom     Space  Pause / resume     R  Restart"), Ink, ControlsX + 16.f, ControlsY + 35.f);
+	Text(TEXT("WASD  Pan    Q / E  Orbit    Middle drag  Orbit / tilt    Z / X or wheel  Zoom"),
+		Ink, ControlsX + 16.f, ControlsY + 9.f);
+	Text(TEXT("1 / 2 / 3  1x / 2x / 4x    Pause or Space  Pause / resume    R  Restart"),
+		Ink, ControlsX + 16.f, ControlsY + 35.f);
 }

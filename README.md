@@ -9,11 +9,12 @@ Install Unreal Engine 5.8 and the Visual Studio C++ game development workload wi
 | Input | Action |
 | --- | --- |
 | W / A / S / D | Pan relative to the view |
-| Q / E | Orbit left / right |
+| Q / E | Orbit right / left |
 | Z / X or mouse wheel | Zoom out / in |
 | Middle mouse drag | Orbit horizontally and vertically |
-| Space | Pause or resume the simulation |
-| R | Restart the scenario |
+| 1 / 2 / 3 | Run the simulation at 1x / 2x / 4x |
+| Pause or Space | Pause or resume at the previous speed |
+| R | Restart the scenario at normal speed |
 
 ## Package for Win64
 

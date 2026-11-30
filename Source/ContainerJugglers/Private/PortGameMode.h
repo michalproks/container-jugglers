@@ -16,6 +16,8 @@ public:
 
 	const ContainerJugglers::FPortSnapshot& GetSnapshot() const { return Simulation.GetSnapshot(); }
 	bool IsSimulationPaused() const { return bSimulationPaused; }
+	int32 GetSimulationSpeed() const { return SimulationSpeed; }
+	void SetSimulationSpeed(int32 Speed);
 	void ToggleSimulationPaused();
 	void RestartSimulation();
 
@@ -25,6 +27,7 @@ protected:
 
 private:
 	ContainerJugglers::FPortSimulation Simulation;
+	int32 SimulationSpeed = 1;
 	bool bSimulationPaused = false;
 
 	UPROPERTY()

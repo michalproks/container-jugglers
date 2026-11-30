@@ -13,13 +13,15 @@ namespace
 	constexpr float DragSensitivity = 0.25f;
 	constexpr float MinPitch = -75.f;
 	constexpr float MaxPitch = -15.f;
-	constexpr float MinOrthoWidth = 2000.f;
-	constexpr float MaxOrthoWidth = 11000.f;
+	constexpr float HorizontalFOV = 55.f;
+	constexpr float MinOrbitDistance = 2000.f;
+	constexpr float MaxOrbitDistance = 11000.f;
 }
 
 APortPlayerController::APortPlayerController()
 {
 	bAutoManageActiveCameraTarget = false;
+	bShowMouseCursor = true;
 }
 
 void APortPlayerController::BeginPlay()
@@ -28,8 +30,9 @@ void APortPlayerController::BeginPlay()
 	if (IsLocalController())
 	{
 		SetViewTarget(this);
-		FInputModeGameOnly InputMode;
-		InputMode.SetConsumeCaptureMouseDown(false);
+		FInputModeGameAndUI InputMode;
+		InputMode.SetHideCursorDuringCapture(false);
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 		SetInputMode(InputMode);
 	}
 }
@@ -40,6 +43,10 @@ void APortPlayerController::SetupInputComponent()
 
 	InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &APortPlayerController::ZoomIn);
 	InputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &APortPlayerController::ZoomOut);
+	InputComponent->BindKey(EKeys::One, IE_Pressed, this, &APortPlayerController::SelectSimulationSpeed<1>);
+	InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &APortPlayerController::SelectSimulationSpeed<2>);
+	InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &APortPlayerController::SelectSimulationSpeed<4>);
+	InputComponent->BindKey(EKeys::Pause, IE_Pressed, this, &APortPlayerController::ToggleSimulationPause);
 	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &APortPlayerController::ToggleSimulationPause);
 	InputComponent->BindKey(EKeys::R, IE_Pressed, this, &APortPlayerController::RestartSimulation);
 }
@@ -57,7 +64,7 @@ void APortPlayerController::PlayerTick(float DeltaSeconds)
 		return static_cast<float>(IsInputKeyDown(Positive)) - static_cast<float>(IsInputKeyDown(Negative));
 	};
 
-	TargetYaw += KeyAxis(EKeys::E, EKeys::Q) * OrbitSpeed * DeltaSeconds;
+	TargetYaw += KeyAxis(EKeys::Q, EKeys::E) * OrbitSpeed * DeltaSeconds;
 	if (IsInputKeyDown(EKeys::MiddleMouseButton))
 	{
 		float MouseX = 0.f;
@@ -72,12 +79,12 @@ void APortPlayerController::PlayerTick(float DeltaSeconds)
 	const float Blend = 1.f - FMath::Exp(-12.f * DeltaSeconds);
 	Yaw = FMath::UnwindDegrees(Yaw + FMath::FindDeltaAngleDegrees(Yaw, TargetYaw) * Blend);
 	Pitch = FMath::Lerp(Pitch, TargetPitch, Blend);
-	OrthoWidth = FMath::Lerp(OrthoWidth, TargetOrthoWidth, Blend);
+	OrbitDistance = FMath::Lerp(OrbitDistance, TargetOrbitDistance, Blend);
 
 	const FVector PanForward = FRotator(0.f, Yaw, 0.f).Vector();
 	const FVector PanRight(-PanForward.Y, PanForward.X, 0.0);
 	const FVector Pan = PanForward * KeyAxis(EKeys::W, EKeys::S) + PanRight * KeyAxis(EKeys::D, EKeys::A);
-	Focus += Pan.GetClampedToMaxSize(1.0) * (OrthoWidth * 0.35f * DeltaSeconds);
+	Focus += Pan.GetClampedToMaxSize(1.0) * (OrbitDistance * 0.35f * DeltaSeconds);
 	Focus.X = FMath::Clamp(Focus.X, -3500.0, 3500.0);
 	Focus.Y = FMath::Clamp(Focus.Y, -2200.0, 2200.0);
 }
@@ -86,23 +93,18 @@ void APortPlayerController::CalcCamera(float, FMinimalViewInfo& OutResult)
 {
 	OutResult = FMinimalViewInfo();
 	OutResult.Rotation = FRotator(Pitch, Yaw, 0.f);
-	OutResult.Location = Focus - OutResult.Rotation.Vector() * 8000.0;
-	OutResult.ProjectionMode = ECameraProjectionMode::Orthographic;
-	OutResult.OrthoWidth = OrthoWidth;
-	OutResult.AspectRatio = 16.f / 10.f;
+	OutResult.Location = Focus - OutResult.Rotation.Vector() * OrbitDistance;
+	OutResult.ProjectionMode = ECameraProjectionMode::Perspective;
+	OutResult.FOV = HorizontalFOV;
 	OutResult.AspectRatioAxisConstraint = AspectRatio_MaintainXFOV;
-	// Keep the full port in depth without depending on the renderer's automatic plane placement.
-	OutResult.bAutoCalculateOrthoPlanes = false;
-	OutResult.bUpdateOrthoPlanes = false;
-	OutResult.OrthoNearClipPlane = 10.f;
-	OutResult.OrthoFarClipPlane = 18000.f;
 }
 
 void APortPlayerController::ChangeZoom(float Steps)
 {
 	if (Steps != 0.f)
 	{
-		TargetOrthoWidth = FMath::Clamp(TargetOrthoWidth * FMath::Pow(0.86f, Steps), MinOrthoWidth, MaxOrthoWidth);
+		TargetOrbitDistance = FMath::Clamp(TargetOrbitDistance * FMath::Pow(0.86f, Steps),
+			MinOrbitDistance, MaxOrbitDistance);
 	}
 }
 
@@ -114,6 +116,15 @@ void APortPlayerController::ZoomIn()
 void APortPlayerController::ZoomOut()
 {
 	ChangeZoom(-1.f);
+}
+
+template <int32 Speed>
+void APortPlayerController::SelectSimulationSpeed()
+{
+	if (APortGameMode* GameMode = GetWorld()->GetAuthGameMode<APortGameMode>())
+	{
+		GameMode->SetSimulationSpeed(Speed);
+	}
 }
 
 void APortPlayerController::ToggleSimulationPause()
