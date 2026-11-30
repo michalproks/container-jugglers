@@ -32,7 +32,7 @@ void APortGameMode::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	if (!bSimulationPaused && GetSnapshot().Job != ContainerJugglers::EJob::Complete)
 	{
-		Simulation.Advance(DeltaSeconds);
+		Simulation.Advance(DeltaSeconds * SimulationSpeed);
 		if (Scene)
 		{
 			Scene->Present(GetSnapshot());
@@ -44,18 +44,36 @@ void APortGameMode::Tick(float DeltaSeconds)
 	}
 }
 
+void APortGameMode::SetSimulationSpeed(int32 Speed)
+{
+	if (GetSnapshot().Job != ContainerJugglers::EJob::Complete)
+	{
+		SimulationSpeed = Speed;
+		bSimulationPaused = false;
+		UE_LOG(LogContainerJugglers, Display, TEXT("Simulation speed set to %dx."), SimulationSpeed);
+	}
+}
+
 void APortGameMode::ToggleSimulationPaused()
 {
 	if (GetSnapshot().Job != ContainerJugglers::EJob::Complete)
 	{
 		bSimulationPaused = !bSimulationPaused;
-		UE_LOG(LogContainerJugglers, Display, TEXT("Simulation %s."), bSimulationPaused ? TEXT("paused") : TEXT("resumed"));
+		if (bSimulationPaused)
+		{
+			UE_LOG(LogContainerJugglers, Display, TEXT("Simulation paused."));
+		}
+		else
+		{
+			UE_LOG(LogContainerJugglers, Display, TEXT("Simulation resumed at %dx."), SimulationSpeed);
+		}
 	}
 }
 
 void APortGameMode::RestartSimulation()
 {
 	Simulation.Reset();
+	SimulationSpeed = 1;
 	bSimulationPaused = false;
 	UE_LOG(LogContainerJugglers, Display, TEXT("Truck scenario restarted."));
 	if (Scene)
