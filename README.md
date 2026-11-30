@@ -1,6 +1,6 @@
 # Container Jugglers
 
-An automated container-terminal prototype for Unreal Engine 5.8. Watch three trucks queue at a single service bay: a delivery, a buried pickup that requires moving the top container, and a pickup of the first delivery. The demo holds the final yard state until restarted.
+An automated container-terminal prototype for Unreal Engine 5.8. Two disconnected districts run independently on the same map. In the straddle-carrier yard, three trucks queue for a delivery, a buried pickup, and a pickup of the first delivery. At the quay, a docked ship unloads four containers and takes on three preloaded exports. One truck circulates on a one-way loop, and a reach stacker serves both faces of the packed, three-high yard. After the ship departs, the final inventories remain visible until restarted.
 
 ## Run on Windows
 
@@ -16,7 +16,7 @@ Standalone Game and packaged builds use V-Sync to cap FPS at the active display'
 | Middle mouse drag | Orbit horizontally and vertically |
 | 1 / 2 / 3 | Run the simulation at 1x / 2x / 4x |
 | Pause or Space | Pause or resume at the previous speed |
-| R | Restart the scenario at normal speed |
+| R | Restart both scenarios at normal speed |
 
 ## Playtest a release build on Windows
 
